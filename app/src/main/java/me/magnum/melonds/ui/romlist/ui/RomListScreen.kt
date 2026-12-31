@@ -5,6 +5,15 @@ import android.content.Context
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
@@ -117,6 +126,9 @@ fun RomListScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colors.surface)) {
+    ExpressiveBackground()
+
     Scaffold(
         modifier = Modifier.onPreviewKeyEvent {
             if (it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
@@ -132,7 +144,7 @@ fun RomListScreen(
             }
         },
         topBar = {
-            Box(Modifier.background(MaterialTheme.colors.surface).statusBarsPadding()) {
+            Box(Modifier.statusBarsPadding()) {
                 if (isSearchActive) {
                     SearchTopBar(
                         query = searchQuery,
@@ -172,7 +184,7 @@ fun RomListScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                         .padding(bottom = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -192,26 +204,26 @@ fun RomListScreen(
                 }
             }
         },
-        backgroundColor = MaterialTheme.colors.surface,
+        backgroundColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         if (hasSearchDirectories && landscape && !roms.isNullOrEmpty()) {
             RomCarousel(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 roms = roms,
-                color = cardColor(),
+                color = cardColor().copy(alpha = 0.85f),
                 onRomSelected = onRomSelected,
                 onConfigClick = onRomConfigClick,
                 retrieveTitleIcon = retrieveRomIcon,
             )
         } else if (hasSearchDirectories) {
-            val color = cardColor()
+            val color = cardColor().copy(alpha = 0.85f)
             RomList(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
                 roms = roms,
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
-                contentPadding = padding,
+                contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()),
                 grid = gridView,
             ) { modifier, rom ->
                 RomCard(
@@ -231,6 +243,108 @@ fun RomListScreen(
                 modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
                 onDirectorySelected = onDirectorySelected,
             )
+        }
+    }
+    }
+}
+
+private class Particle(val x: Float, val y: Float, val seed: Float)
+
+@Composable
+private fun ExpressiveBackground() {
+    val context = LocalContext.current
+    val scheme = when {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> null
+        isSystemInDarkTheme() -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
+    }
+    val primary = scheme?.primary ?: MaterialTheme.colors.secondary
+    val tertiary = scheme?.tertiary ?: primary
+    val secondary = scheme?.secondary ?: primary
+
+    val time = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { time.floatValue = (it - start) / 1_000_000_000f }
+        }
+    }
+    val particles = remember {
+        val random = Random(7)
+        List(30) { Particle(random.nextFloat(), random.nextFloat(), random.nextFloat()) }
+    }
+    val path = remember { Path() }
+
+    // Dot pattern, drawn apart so it is not redrawn on every frame
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 26.dp.toPx()
+        var row = 0
+        var y = step / 2
+        while (y < size.height) {
+            var x = if (row % 2 == 0) step / 2 else step
+            while (x < size.width) {
+                drawCircle(primary.copy(alpha = 0.10f), 1.6.dp.toPx(), Offset(x, y))
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
+
+    Canvas(Modifier.fillMaxSize()) {
+        val t = time.floatValue
+        val unit = size.minDimension
+
+        fun glow(color: Color, center: Offset, radius: Float) {
+            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), center, radius), radius, center)
+        }
+
+        fun wavy(center: Offset, radius: Float, waves: Int, rotation: Float) {
+            path.rewind()
+            for (i in 0..120) {
+                val angle = i / 120f * 2f * PI.toFloat()
+                val r = radius * (1f + 0.09f * sin(angle * waves))
+                val x = center.x + r * cos(angle + rotation)
+                val y = center.y + r * sin(angle + rotation)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+
+        // Soft blurred lights
+        glow(primary, Offset(size.width * (0.15f + 0.08f * sin(t * 0.21f)), size.height * 0.22f), unit * 0.65f)
+        glow(tertiary, Offset(size.width * 0.88f, size.height * (0.68f + 0.08f * cos(t * 0.17f))), unit * 0.75f)
+        glow(secondary, Offset(size.width * (0.45f + 0.15f * cos(t * 0.13f)), size.height * 1.02f), unit * 0.55f)
+
+        // Material 3 Expressive shapes, slowly rotating
+        wavy(Offset(size.width * 0.96f, size.height * 0.10f), unit * 0.26f, 9, t * 0.10f)
+        drawPath(path, tertiary.copy(alpha = 0.18f))
+        wavy(Offset(size.width * 0.04f, size.height * 0.86f), unit * 0.32f, 12, -t * 0.08f)
+        drawPath(path, primary.copy(alpha = 0.16f))
+        wavy(Offset(size.width * 0.72f, size.height * 0.92f), unit * 0.13f, 7, t * 0.18f)
+        drawPath(path, secondary.copy(alpha = 0.35f), style = Stroke(3.dp.toPx()))
+
+        // Floating particles
+        particles.forEachIndexed { index, p ->
+            val rise = (p.y - t * (0.012f + 0.025f * p.seed)) % 1f
+            val y = (if (rise < 0f) rise + 1f else rise) * size.height
+            val x = (p.x + 0.02f * sin(t * 0.5f + p.seed * 6f)) * size.width
+            val radius = (2f + 4f * p.seed).dp.toPx()
+            val alpha = 0.25f + 0.25f * (0.5f + 0.5f * sin(t * 1.3f + p.seed * 20f))
+            if (index % 4 == 0) {
+                val big = radius * 1.8f
+                val small = radius * 0.4f
+                path.rewind()
+                path.moveTo(x, y - big)
+                path.quadraticTo(x + small, y - small, x + big, y)
+                path.quadraticTo(x + small, y + small, x, y + big)
+                path.quadraticTo(x - small, y + small, x - big, y)
+                path.quadraticTo(x - small, y - small, x, y - big)
+                path.close()
+                drawPath(path, tertiary.copy(alpha = alpha + 0.2f))
+            } else {
+                drawCircle(primary.copy(alpha = alpha), radius * 0.7f, Offset(x, y))
+            }
         }
     }
 }
@@ -310,7 +424,7 @@ private fun RomListTopBar(
         title = {
             Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
         },
-        backgroundColor = MaterialTheme.colors.surface,
+        backgroundColor = Color.Transparent,
         contentColor = MaterialTheme.colors.onSurface,
         elevation = 0.dp,
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
@@ -361,7 +475,7 @@ private fun ActionPill(
     Row(
         modifier = Modifier
             .padding(end = if (showViewToggle) 8.dp else 0.dp)
-            .background(cardColor(), CircleShape)
+            .background(cardColor().copy(alpha = 0.85f), CircleShape)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
                     actionFocusRequesters[lastFocusedActionIndex.coerceAtLeast(0)].requestFocus()
@@ -499,7 +613,7 @@ private fun SearchTopBar(
     }
 
     TopAppBar(
-        backgroundColor = MaterialTheme.colors.surface,
+        backgroundColor = Color.Transparent,
         contentColor = MaterialTheme.colors.onSurface,
         elevation = 0.dp,
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
