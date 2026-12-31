@@ -1,6 +1,9 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import android.app.Activity
+import android.content.Context
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.GridView
 import android.net.Uri
 import android.os.Build
 import android.view.KeyEvent
@@ -55,7 +58,6 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.ui.common.component.romlist.ConfigurableRomItem
 import me.magnum.melonds.ui.romlist.RomIcon
 
 @Composable
@@ -77,6 +79,10 @@ fun RomListScreen(
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showOverflowMenu by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mi_app", Context.MODE_PRIVATE) }
+    var gridView by remember { mutableStateOf(prefs.getBoolean("grid", false)) }
 
     BackHandler(isSearchActive) {
         isSearchActive = false
@@ -121,6 +127,11 @@ fun RomListScreen(
                     )
                 } else {
                     RomListTopBar(
+                        gridView = gridView,
+                        onToggleView = {
+                            gridView = !gridView
+                            prefs.edit().putBoolean("grid", gridView).apply()
+                        },
                         showOverflowMenu = showOverflowMenu,
                         onOverflowMenuChange = { showOverflowMenu = it },
                         onSearchClick = { isSearchActive = true },
@@ -137,16 +148,22 @@ fun RomListScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         if (hasSearchDirectories) {
+            val color = cardColor()
             RomList(
                 modifier = Modifier.fillMaxSize(),
                 roms = roms,
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 contentPadding = padding,
+                grid = gridView,
             ) { modifier, rom ->
-                ConfigurableRomItem(
-                    modifier = modifier.fillMaxWidth(),
+                RomCard(
+                    modifier = modifier,
                     rom = rom,
+                    color = color,
+                    grid = gridView,
+                    first = roms?.firstOrNull()?.uri == rom.uri,
+                    last = roms?.lastOrNull()?.uri == rom.uri,
                     onClick = { onRomSelected(rom) },
                     onConfigClick = { onRomConfigClick(rom) },
                     retrieveTitleIcon = { retrieveRomIcon(rom) },
@@ -221,6 +238,8 @@ private fun PillMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<Men
 
 @Composable
 private fun RomListTopBar(
+    gridView: Boolean,
+    onToggleView: () -> Unit,
     showOverflowMenu: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onSearchClick: () -> Unit,
@@ -263,6 +282,13 @@ private fun RomListTopBar(
                 ) {
                     IconButton(modifier = actionModifier(0), onClick = onSearchClick) {
                         Icon(Icons.Default.Search, stringResource(R.string.action_search_roms))
+                    }
+
+                    IconButton(onClick = onToggleView) {
+                        Icon(
+                            imageVector = if (gridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                            contentDescription = "Cambiar vista",
+                        )
                     }
 
                     Box {
