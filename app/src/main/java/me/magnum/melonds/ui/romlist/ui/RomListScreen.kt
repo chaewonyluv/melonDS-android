@@ -5,6 +5,18 @@ import android.content.Context
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
 import android.net.Uri
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.delay
+import java.util.Date
 import android.os.Build
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -88,11 +100,20 @@ fun RomListScreen(
         isSearchActive = false
     }
 
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val dark = isSystemInDarkTheme()
     val view = LocalView.current
     SideEffect {
         (view.context as? Activity)?.window?.let {
-            WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark
+            val controller = WindowCompat.getInsetsController(it, view)
+            controller.isAppearanceLightStatusBars = !dark
+            // Landscape shows its own clock and battery, so hide the system status bar there
+            if (landscape) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
         }
     }
 
@@ -125,6 +146,8 @@ fun RomListScreen(
                             onSearchQueryChange(null)
                         },
                     )
+                } else if (landscape) {
+                    LandscapeHeader()
                 } else {
                     RomListTopBar(
                         gridView = gridView,
@@ -144,10 +167,44 @@ fun RomListScreen(
                 }
             }
         },
+        bottomBar = {
+            if (landscape && !isSearchActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ActionPill(
+                        gridView = gridView,
+                        showViewToggle = false,
+                        onToggleView = {},
+                        showOverflowMenu = showOverflowMenu,
+                        onOverflowMenuChange = { showOverflowMenu = it },
+                        onSearchClick = { isSearchActive = true },
+                        onSortChange = onSortChange,
+                        onFirmwareBoot = onFirmwareBoot,
+                        onNavigateToDsiWareManager = onNavigateToDsiWareManager,
+                        onRefresh = onRefresh,
+                        onNavigateToSettings = onNavigateToSettings,
+                    )
+                }
+            }
+        },
         backgroundColor = MaterialTheme.colors.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        if (hasSearchDirectories) {
+        if (hasSearchDirectories && landscape && !roms.isNullOrEmpty()) {
+            RomCarousel(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                roms = roms,
+                color = cardColor(),
+                onRomSelected = onRomSelected,
+                onConfigClick = onRomConfigClick,
+                retrieveTitleIcon = retrieveRomIcon,
+            )
+        } else if (hasSearchDirectories) {
             val color = cardColor()
             RomList(
                 modifier = Modifier.fillMaxSize(),
@@ -249,16 +306,6 @@ private fun RomListTopBar(
     onRefresh: () -> Unit,
     onNavigateToSettings: () -> Unit,
 ) {
-    var showSortMenu by remember { mutableStateOf(false) }
-    var showFirmwareMenu by remember { mutableStateOf(false) }
-
-    val actionFocusRequesters = remember { List(4) { FocusRequester() } }
-    var lastFocusedActionIndex by rememberSaveable { mutableIntStateOf(-1) }
-
-    fun actionModifier(index: Int) = Modifier
-        .focusRequester(actionFocusRequesters[index])
-        .onFocusChanged { if (it.isFocused) lastFocusedActionIndex = index }
-
     TopAppBar(
         title = {
             Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
@@ -269,82 +316,173 @@ private fun RomListTopBar(
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         actions = {
             CompositionLocalProvider(LocalContentAlpha provides ContentAlpha.high) {
-                Row(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .background(cardColor(), CircleShape)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                actionFocusRequesters[lastFocusedActionIndex.coerceAtLeast(0)].requestFocus()
-                            }
-                        }
-                        .focusable(),
-                ) {
-                    IconButton(modifier = actionModifier(0), onClick = onSearchClick) {
-                        Icon(Icons.Default.Search, stringResource(R.string.action_search_roms))
-                    }
-
-                    IconButton(onClick = onToggleView) {
-                        Icon(
-                            imageVector = if (gridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                            contentDescription = "Cambiar vista",
-                        )
-                    }
-
-                    Box {
-                        IconButton(modifier = actionModifier(1), onClick = { showSortMenu = true }) {
-                            Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.action_sort_roms))
-                        }
-                        PillMenu(
-                            expanded = showSortMenu,
-                            onDismiss = { showSortMenu = false },
-                            entries = listOf(
-                                MenuEntry(stringResource(R.string.action_sort_alphabetically), Icons.Default.SortByAlpha) {
-                                    onSortChange(SortingMode.ALPHABETICALLY)
-                                },
-                                MenuEntry(stringResource(R.string.action_sort_recently_played), Icons.Default.AccessTime) {
-                                    onSortChange(SortingMode.RECENTLY_PLAYED)
-                                },
-                            ),
-                        )
-                    }
-
-                    Box {
-                        IconButton(modifier = actionModifier(2), onClick = { showFirmwareMenu = true }) {
-                            Icon(painterResource(R.drawable.ic_firmware), stringResource(R.string.action_boot_firmware))
-                        }
-                        PillMenu(
-                            expanded = showFirmwareMenu,
-                            onDismiss = { showFirmwareMenu = false },
-                            entries = listOf(
-                                MenuEntry(stringResource(R.string.console_ds), Icons.Default.Memory) {
-                                    onFirmwareBoot(ConsoleType.DS)
-                                },
-                                MenuEntry(stringResource(R.string.console_dsi), Icons.Default.Memory) {
-                                    onFirmwareBoot(ConsoleType.DSi)
-                                },
-                            ),
-                        )
-                    }
-
-                    Box {
-                        IconButton(modifier = actionModifier(3), onClick = { onOverflowMenuChange(true) }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = null)
-                        }
-                        PillMenu(
-                            expanded = showOverflowMenu,
-                            onDismiss = { onOverflowMenuChange(false) },
-                            entries = listOf(
-                                MenuEntry(stringResource(R.string.dsiware_manager), Icons.Default.Apps, onNavigateToDsiWareManager),
-                                MenuEntry(stringResource(R.string.action_refresh_rom_list), Icons.Default.Refresh, onRefresh),
-                                MenuEntry(stringResource(R.string.settings), Icons.Default.Settings, onNavigateToSettings),
-                            ),
-                        )
-                    }
-                }
+                ActionPill(
+                    gridView = gridView,
+                    onToggleView = onToggleView,
+                    showOverflowMenu = showOverflowMenu,
+                    onOverflowMenuChange = onOverflowMenuChange,
+                    onSearchClick = onSearchClick,
+                    onSortChange = onSortChange,
+                    onFirmwareBoot = onFirmwareBoot,
+                    onNavigateToDsiWareManager = onNavigateToDsiWareManager,
+                    onRefresh = onRefresh,
+                    onNavigateToSettings = onNavigateToSettings,
+                    showViewToggle = true,
+                )
             }
         },
     )
+}
+
+@Composable
+private fun ActionPill(
+    showViewToggle: Boolean,
+    gridView: Boolean,
+    onToggleView: () -> Unit,
+    showOverflowMenu: Boolean,
+    onOverflowMenuChange: (Boolean) -> Unit,
+    onSearchClick: () -> Unit,
+    onSortChange: (SortingMode) -> Unit,
+    onFirmwareBoot: (ConsoleType) -> Unit,
+    onNavigateToDsiWareManager: () -> Unit,
+    onRefresh: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+) {
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showFirmwareMenu by remember { mutableStateOf(false) }
+
+    val actionFocusRequesters = remember { List(4) { FocusRequester() } }
+    var lastFocusedActionIndex by rememberSaveable { mutableIntStateOf(-1) }
+
+    fun actionModifier(index: Int) = Modifier
+        .focusRequester(actionFocusRequesters[index])
+        .onFocusChanged { if (it.isFocused) lastFocusedActionIndex = index }
+
+    Row(
+        modifier = Modifier
+            .padding(end = if (showViewToggle) 8.dp else 0.dp)
+            .background(cardColor(), CircleShape)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    actionFocusRequesters[lastFocusedActionIndex.coerceAtLeast(0)].requestFocus()
+                }
+            }
+            .focusable(),
+    ) {
+        IconButton(modifier = actionModifier(0), onClick = onSearchClick) {
+            Icon(Icons.Default.Search, stringResource(R.string.action_search_roms))
+        }
+
+        if (showViewToggle) IconButton(onClick = onToggleView) {
+            Icon(
+                imageVector = if (gridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                contentDescription = "Cambiar vista",
+            )
+        }
+
+        Box {
+            IconButton(modifier = actionModifier(1), onClick = { showSortMenu = true }) {
+                Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.action_sort_roms))
+            }
+            PillMenu(
+                expanded = showSortMenu,
+                onDismiss = { showSortMenu = false },
+                entries = listOf(
+                    MenuEntry(stringResource(R.string.action_sort_alphabetically), Icons.Default.SortByAlpha) {
+                        onSortChange(SortingMode.ALPHABETICALLY)
+                    },
+                    MenuEntry(stringResource(R.string.action_sort_recently_played), Icons.Default.AccessTime) {
+                        onSortChange(SortingMode.RECENTLY_PLAYED)
+                    },
+                ),
+            )
+        }
+
+        Box {
+            IconButton(modifier = actionModifier(2), onClick = { showFirmwareMenu = true }) {
+                Icon(painterResource(R.drawable.ic_firmware), stringResource(R.string.action_boot_firmware))
+            }
+            PillMenu(
+                expanded = showFirmwareMenu,
+                onDismiss = { showFirmwareMenu = false },
+                entries = listOf(
+                    MenuEntry(stringResource(R.string.console_ds), Icons.Default.Memory) {
+                        onFirmwareBoot(ConsoleType.DS)
+                    },
+                    MenuEntry(stringResource(R.string.console_dsi), Icons.Default.Memory) {
+                        onFirmwareBoot(ConsoleType.DSi)
+                    },
+                ),
+            )
+        }
+
+        Box {
+            IconButton(modifier = actionModifier(3), onClick = { onOverflowMenuChange(true) }) {
+                Icon(Icons.Default.MoreVert, contentDescription = null)
+            }
+            PillMenu(
+                expanded = showOverflowMenu,
+                onDismiss = { onOverflowMenuChange(false) },
+                entries = listOf(
+                    MenuEntry(stringResource(R.string.dsiware_manager), Icons.Default.Apps, onNavigateToDsiWareManager),
+                    MenuEntry(stringResource(R.string.action_refresh_rom_list), Icons.Default.Refresh, onRefresh),
+                    MenuEntry(stringResource(R.string.settings), Icons.Default.Settings, onNavigateToSettings),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LandscapeHeader() {
+    val context = LocalContext.current
+    var time by remember { mutableStateOf("") }
+    var battery by remember { mutableIntStateOf(0) }
+    var charging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = DateFormat.getTimeFormat(context).format(Date())
+            val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (status != null) {
+                val level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
+                val scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                battery = level * 100 / scale
+                charging = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            }
+            delay(5000)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.h6,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colors.onSurface,
+        )
+        Row(
+            modifier = Modifier.background(cardColor(), CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(time, fontWeight = FontWeight.Bold, color = MaterialTheme.colors.onSurface)
+            Icon(
+                imageVector = if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colors.onSurface,
+            )
+            Text("$battery%", fontWeight = FontWeight.Bold, color = MaterialTheme.colors.onSurface)
+        }
+    }
 }
 
 @Composable

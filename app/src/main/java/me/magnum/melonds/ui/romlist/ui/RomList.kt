@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import android.net.Uri
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -191,19 +192,17 @@ internal fun RomCard(
             settingsButton()
         }
     } else {
-        val top = if (first) 24.dp else 4.dp
-        val bottom = if (last) 24.dp else 4.dp
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 1.5.dp)
-                .clip(RoundedCornerShape(top, top, bottom, bottom))
+                .padding(horizontal = 16.dp, vertical = 5.dp)
+                .clip(CircleShape)
                 .background(color)
                 .clickable(onClick = onClick)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            icon(Modifier.size(56.dp))
+            icon(Modifier.size(60.dp).clip(CircleShape))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
                     text = name,
@@ -222,6 +221,73 @@ internal fun RomCard(
                 )
             }
             settingsButton()
+        }
+    }
+}
+
+@Composable
+internal fun RomCarousel(
+    modifier: Modifier,
+    roms: List<Rom>,
+    color: androidx.compose.ui.graphics.Color,
+    onRomSelected: (Rom) -> Unit,
+    onConfigClick: (Rom) -> Unit,
+    retrieveTitleIcon: suspend (Rom) -> RomIcon,
+) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val tile = (maxHeight - 64.dp).coerceIn(96.dp, 180.dp)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(count = roms.size, key = { roms[it].uri.toString() }) { index ->
+                val rom = roms[index]
+                var romIcon by remember(rom.uri) { mutableStateOf<RomIcon?>(null) }
+                LaunchedEffect(rom.hashCode()) {
+                    romIcon = retrieveTitleIcon(rom)
+                }
+                Column(
+                    modifier = Modifier.width(tile),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(tile)
+                            .clip(RoundedCornerShape(32.dp))
+                            .background(color)
+                            .clickable { onRomSelected(rom) },
+                    ) {
+                        Image(
+                            modifier = Modifier.fillMaxSize().padding(20.dp).clip(RoundedCornerShape(16.dp)),
+                            bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
+                            contentDescription = null,
+                            filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
+                        )
+                        IconButton(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(40.dp)
+                                .background(MaterialTheme.colors.surface, CircleShape),
+                            onClick = { onConfigClick(rom) },
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
+                        }
+                    }
+                    Text(
+                        text = rom.config.customName ?: rom.name,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
