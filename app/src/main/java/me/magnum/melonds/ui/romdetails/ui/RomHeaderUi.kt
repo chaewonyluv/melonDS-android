@@ -1,69 +1,43 @@
 package me.magnum.melonds.ui.romdetails.ui
 
-import android.net.Uri
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
-import androidx.compose.material.LocalContentAlpha
-import androidx.compose.material.LocalElevationOverlay
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material.Tab
-import androidx.compose.material.TabRow
-import androidx.compose.material.TabRowDefaults
-import androidx.compose.material.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material.Text
-import androidx.compose.material.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.window.core.layout.WindowSizeClass
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.domain.model.rom.config.RomConfig
-import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.romdetails.model.RomDetailsTab
-import me.magnum.melonds.ui.theme.MelonTheme
-import java.util.Date
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 @Composable
@@ -76,64 +50,104 @@ fun RomHeaderUi(
     onNavigateBack: () -> Unit,
     onTabClicked: (RomDetailsTab) -> Unit,
 ) {
-    CompositionLocalProvider(
-        LocalElevationOverlay provides null,
-        LocalContentAlpha provides ContentAlpha.high,
-    ) {
-        Surface(
-            modifier = modifier,
-            elevation = 4.dp,
-        ) {
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-                val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-                val isLandscape = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-                if (isLandscape) {
-                    LandscapeTopBar(
-                        rom = rom,
-                        initialFocusRequester = initialFocusRequester,
-                        onLaunchRom = onLaunchRom,
-                        onNavigateBack = onNavigateBack,
-                    )
-                } else {
-                    PortraitTopBar(
-                        rom = rom,
-                        initialFocusRequester = initialFocusRequester,
-                        onLaunchRom = onLaunchRom,
-                        onNavigateBack = onNavigateBack,
-                    )
-                }
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+    val isLandscape = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val cardColor = romCardColor()
 
-                TabRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    selectedTabIndex = pagerState.currentPage,
-                    backgroundColor = MaterialTheme.colors.surface,
-                    contentColor = MaterialTheme.colors.onSurface,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.Indicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[pagerState.currentPage]),
-                            color = MaterialTheme.colors.secondary,
-                        )
-                    }
+    Column(
+        modifier
+            .background(MaterialTheme.colors.surface)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                modifier = Modifier.background(cardColor, CircleShape),
+                onClick = onNavigateBack,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MaterialTheme.colors.onSurface)
+            }
+            AsyncImage(
+                modifier = Modifier.padding(start = 12.dp).size(52.dp).clip(RoundedCornerShape(16.dp)),
+                model = rom,
+                contentDescription = null,
+                filterQuality = FilterQuality.None,
+            )
+            Text(
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                text = rom.config.customName ?: rom.name,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isLandscape) {
+                PlayButton(Modifier.width(160.dp).focusRequester(initialFocusRequester), onLaunchRom)
+            }
+        }
+
+        if (!isLandscape) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlayButton(Modifier.weight(1f).focusRequester(initialFocusRequester), onLaunchRom)
+                Box(
+                    modifier = Modifier.height(56.dp).background(cardColor, CircleShape).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Tab(
-                        selected = pagerState.currentPage == RomDetailsTab.CONFIG.tabIndex,
-                        onClick = { onTabClicked(RomDetailsTab.CONFIG) },
-                        text = {
-                            Text(
-                                text = stringResource(id = R.string.rom_details_configuration_tab).uppercase(),
-                                color = MaterialTheme.colors.onSurface,
-                            )
-                        }
-                    )
-                    Tab(
-                        selected = pagerState.currentPage == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex,
-                        onClick = { onTabClicked(RomDetailsTab.RETRO_ACHIEVEMENTS) },
-                        text = {
-                            Text(
-                                text = stringResource(id = R.string.retro_achievements_tab).uppercase(),
-                                color = MaterialTheme.colors.onSurface
-                            )
-                        }
+                    PlayTimeText(rom.totalPlayTime)
+                }
+            }
+        }
+
+        PillTabs(pagerState, onTabClicked)
+    }
+}
+
+@Composable
+private fun PillTabs(pagerState: PagerState, onTabClicked: (RomDetailsTab) -> Unit) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(romCardColor(), CircleShape)
+            .padding(4.dp),
+    ) {
+        val tabWidth = maxWidth / RomDetailsTab.entries.size
+
+        // The highlight follows the finger while swiping
+        Box(
+            Modifier
+                .offset {
+                    val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    IntOffset((tabWidth.toPx() * position).roundToInt(), 0)
+                }
+                .width(tabWidth)
+                .fillMaxHeight()
+                .background(MaterialTheme.colors.secondary, CircleShape),
+        )
+
+        Row(Modifier.fillMaxSize()) {
+            RomDetailsTab.entries.sortedBy { it.tabIndex }.forEach { tab ->
+                val title = if (tab == RomDetailsTab.CONFIG) R.string.rom_details_configuration_tab else R.string.retro_achievements_tab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable { onTabClicked(tab) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(title),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        color = if (pagerState.currentPage == tab.tabIndex) MaterialTheme.colors.onSecondary else MaterialTheme.colors.onSurface,
                     )
                 }
             }
@@ -142,111 +156,23 @@ fun RomHeaderUi(
 }
 
 @Composable
-private fun PortraitTopBar(
-    rom: Rom,
-    initialFocusRequester: FocusRequester,
-    onLaunchRom: () -> Unit,
-    onNavigateBack: () -> Unit,
-) {
-    TopAppBar(
-        backgroundColor = MaterialTheme.colors.surface,
-        elevation = 0.dp,
-        title = {
-            if (LocalInspectionMode.current) {
-                Box(Modifier.size(42.dp).background(Color.Gray))
-            } else {
-                AsyncImage(
-                    modifier = Modifier.size(42.dp),
-                    model = rom,
-                    contentDescription = null,
-                    filterQuality = FilterQuality.None,
-                )
-            }
-
-            Text(
-                modifier = Modifier.padding(start = 16.dp),
-                text = rom.config.customName ?: rom.name,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onNavigateBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
-            }
-        },
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        PlayButton(
-            modifier = Modifier.focusRequester(initialFocusRequester),
-            onClick = onLaunchRom,
-        )
-
-        PlayTimeText(rom.totalPlayTime)
-    }
-}
-
-@Composable
-private fun ColumnScope.LandscapeTopBar(
-    rom: Rom,
-    initialFocusRequester: FocusRequester,
-    onLaunchRom: () -> Unit,
-    onNavigateBack: () -> Unit,
-) {
-    TopAppBar(
-        backgroundColor = MaterialTheme.colors.surface,
-        elevation = 0.dp,
-        title = {
-            if (LocalInspectionMode.current) {
-                Box(Modifier.size(42.dp).background(Color.Gray))
-            } else {
-                AsyncImage(
-                    modifier = Modifier.size(42.dp),
-                    model = rom,
-                    contentDescription = null,
-                    filterQuality = FilterQuality.None,
-                )
-            }
-
-            Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                Text(
-                    text = rom.config.customName ?: rom.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                PlayTimeText(rom.totalPlayTime)
-            }
-
-            PlayButton(
-                modifier = Modifier.padding(horizontal = 16.dp).focusRequester(initialFocusRequester),
-                onClick = onLaunchRom,
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onNavigateBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
-            }
-        },
-    )
-}
-
-@Composable
 private fun PlayButton(
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Button(
-        modifier = modifier.widthIn(min = 132.dp),
-        shape = RoundedCornerShape(50),
+        modifier = modifier.height(56.dp),
+        shape = CircleShape,
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(backgroundColor = MaterialTheme.colors.secondary, contentColor = MaterialTheme.colors.onSecondary),
     ) {
-        Text(text = stringResource(R.string.play).uppercase())
+        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+        Text(
+            modifier = Modifier.padding(start = 8.dp),
+            text = stringResource(R.string.play),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -265,43 +191,7 @@ private fun PlayTimeText(playTime: Duration) {
     Text(
         text = romPlayTime,
         style = MaterialTheme.typography.body1,
+        color = MaterialTheme.colors.onSurface,
         maxLines = 1,
     )
-}
-
-@ExperimentalFoundationApi
-@MelonPreviewSet
-@Preview(name = "Landscape", device = "spec:width=411dp,height=600dp,orientation=landscape,dpi=420")
-@Composable
-private fun PreviewRomHeaderUi() {
-    MelonTheme {
-        val pagerState = rememberPagerState(
-            initialPage = RomDetailsTab.CONFIG.tabIndex,
-            pageCount = { RomDetailsTab.entries.size },
-        )
-        val coroutineScope = rememberCoroutineScope()
-
-        RomHeaderUi(
-            modifier = Modifier.fillMaxWidth(),
-            rom = Rom(
-                name = "Professor Layton and the Lost Future",
-                developerName = "Nontendo",
-                fileName = "layton.nds",
-                uri = Uri.EMPTY,
-                parentTreeUri = Uri.EMPTY,
-                config = RomConfig(customName = "Layton Custom"),
-                lastPlayed = Date(),
-                isDsiWareTitle = false,
-                retroAchievementsHash = "",
-            ),
-            pagerState = pagerState,
-            initialFocusRequester = remember { FocusRequester() },
-            onLaunchRom = { },
-            onNavigateBack = { }
-        ) {
-            coroutineScope.launch {
-                pagerState.scrollToPage(it.tabIndex)
-            }
-        }
-    }
 }
