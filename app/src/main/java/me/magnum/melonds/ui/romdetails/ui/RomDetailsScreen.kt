@@ -1,6 +1,14 @@
 package me.magnum.melonds.ui.romdetails.ui
 
+import android.app.Activity
 import android.net.Uri
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,10 +63,24 @@ fun RomDetailsScreen(
     val navigateToTab = remember(coroutineScope, pagerState) {
         { tab: RomDetailsTab ->
             coroutineScope.launch {
-                pagerState.animateScrollToPage(tab.tabIndex)
+                pagerState.animateScrollToPage(
+                    page = tab.tabIndex,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+                )
                 pageFocusRequesters[tab.tabIndex].requestFocus()
             }
             Unit
+        }
+    }
+
+    val dark = isSystemInDarkTheme()
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
+            if (window.attributes.preferredRefreshRate != 120f) {
+                window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
+            }
         }
     }
 
@@ -100,6 +122,10 @@ fun RomDetailsScreen(
         HorizontalPager(
             modifier = Modifier.fillMaxSize(),
             state = pagerState,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+            ),
         ) {
             val focusRequester = pageFocusRequesters[it]
             when (it) {
