@@ -1,6 +1,13 @@
 package me.magnum.melonds.ui.dsiwaremanager.ui
 
+import android.app.Activity
 import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.view.WindowCompat
 import android.content.Intent
 import android.content.res.Configuration
 import android.widget.Toast
@@ -104,13 +111,23 @@ fun DSiWareManagerScreen(
         }
     }
 
+    val dark = isSystemInDarkTheme()
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
+        }
+    }
+
     val currentState = state
     Scaffold(
         topBar = {
-            Box(Modifier.background(MaterialTheme.colors.primaryVariant).statusBarsPadding()) {
+            Box(Modifier.background(MaterialTheme.colors.surface).statusBarsPadding()) {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.dsiware_manager)) },
-                    backgroundColor = MaterialTheme.colors.primary,
+                    title = { Text(stringResource(R.string.dsiware_manager), fontWeight = FontWeight.Bold) },
+                    backgroundColor = MaterialTheme.colors.surface,
+                    contentColor = MaterialTheme.colors.onSurface,
+                    elevation = 0.dp,
                     navigationIcon = {
                         IconButton(onClick = onBackClick) {
                             Icon(
@@ -236,9 +253,12 @@ private fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationD
                         }
                         biosSetupLauncher.launch(intent)
                     },
+                    modifier = Modifier.height(56.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 32.dp),
                     colors = melonButtonColors(),
                 ) {
-                    Text(text = stringResource(R.string.dsiware_manager_setup).uppercase())
+                    Text(text = stringResource(R.string.dsiware_manager_setup), fontWeight = FontWeight.Bold)
                 }
             }
             ConfigurationDirResult.Status.INVALID -> {
@@ -254,9 +274,12 @@ private fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationD
                         }
                         biosSetupLauncher.launch(intent)
                     },
+                    modifier = Modifier.height(56.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 32.dp),
                     colors = melonButtonColors(),
                 ) {
-                    Text(text = stringResource(R.string.dsiware_manager_fix_setup).uppercase())
+                    Text(text = stringResource(R.string.dsiware_manager_fix_setup), fontWeight = FontWeight.Bold)
                 }
             }
             ConfigurationDirResult.Status.VALID -> {
