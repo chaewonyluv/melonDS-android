@@ -22,6 +22,8 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.graphics.PathParser
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
@@ -69,16 +71,21 @@ class DsSkinBackground(context: Context) {
         }
         cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
 
+        val t = (SystemClock.uptimeMillis() % 3_600_000L) / 1000f
         canvas.save()
+        // Nada de lo que se mueve tapa las pantallas ni sus marcos
         screens.forEach { screen ->
+            val margin = dp(5f).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                canvas.clipOutRect(screen)
+                canvas.clipOutRect(screen.left - margin, screen.top - margin, screen.right + margin, screen.bottom + margin)
             } else {
                 @Suppress("DEPRECATION")
-                canvas.clipRect(screen, Region.Op.DIFFERENCE)
+                canvas.clipRect(RectF(screen).apply { inset(-margin.toFloat(), -margin.toFloat()) }, Region.Op.DIFFERENCE)
             }
         }
-        drawParticles(canvas, width.toFloat(), height.toFloat())
+        drawShapes(canvas, width.toFloat(), height.toFloat(), t)
+        drawParticles(canvas, width.toFloat(), height.toFloat(), t)
+        drawStars(canvas, width.toFloat(), height.toFloat(), t)
         canvas.restore()
     }
 
@@ -98,7 +105,6 @@ class DsSkinBackground(context: Context) {
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
 
-        drawBlobs(canvas, w, h)
         drawDots(canvas, w, h)
         screens.forEach { drawFrame(canvas, it) }
 
@@ -114,51 +120,75 @@ class DsSkinBackground(context: Context) {
         return bitmap
     }
 
-    /** Formas organicas de las esquinas, descritas en fracciones de la pantalla. */
-    private fun drawBlobs(canvas: Canvas, w: Float, h: Float) {
-        fun blob(color: Int, alpha: Int, vararg p: Float) {
+    /** Figuras onduladas que giran despacio, como las del menu principal. */
+    private fun drawShapes(canvas: Canvas, w: Float, h: Float, t: Float) {
+        val unit = min(w, h)
+
+        fun wavy(x: Float, y: Float, radius: Float, waves: Int, rotation: Float) {
             path.rewind()
-            path.moveTo(p[0] * w, p[1] * h)
-            var i = 2
-            while (i + 5 < p.size) {
-                path.cubicTo(p[i] * w, p[i + 1] * h, p[i + 2] * w, p[i + 3] * h, p[i + 4] * w, p[i + 5] * h)
-                i += 6
+            for (i in 0..120) {
+                val angle = i / 120f * 2f * PI.toFloat()
+                val r = radius * (1f + 0.09f * sin(angle * waves))
+                val px = x + r * cos(angle + rotation)
+                val py = y + r * sin(angle + rotation)
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
             path.close()
+        }
+
+        fun shape(color: Int, alpha: Int) {
             paint.style = Paint.Style.FILL
             paint.color = withAlpha(color, alpha)
             canvas.drawPath(path, paint)
         }
 
-        // Arriba a la derecha
-        blob(colors.blobAlt, 75,
-            0.70f, 0f, 0.58f, 0.03f, 0.60f, 0.07f, 0.76f, 0.07f,
-            0.94f, 0.07f, 0.92f, 0.16f, 1f, 0.17f,
-            1f, 0.12f, 1f, 0.04f, 1f, 0f)
-        // Derecha, en el centro
-        blob(colors.blobAlt, 45,
-            1f, 0.34f, 0.93f, 0.37f, 0.95f, 0.46f, 1f, 0.47f,
-            1f, 0.43f, 1f, 0.38f, 1f, 0.34f)
-        // Derecha, junto a R
-        blob(colors.blobAlt, 70,
-            1f, 0.60f, 0.86f, 0.62f, 0.82f, 0.66f, 0.89f, 0.70f,
-            0.93f, 0.73f, 0.90f, 0.77f, 1f, 0.78f,
-            1f, 0.72f, 1f, 0.66f, 1f, 0.60f)
-        // Izquierda
-        blob(colors.blob, 55,
-            0f, 0.63f, 0.09f, 0.65f, 0.14f, 0.71f, 0.10f, 0.75f,
-            0.07f, 0.78f, 0.01f, 0.76f, 0f, 0.82f,
-            0f, 0.76f, 0f, 0.70f, 0f, 0.63f)
-        // Abajo a la izquierda
-        blob(colors.blob, 75,
-            0f, 0.87f, 0.11f, 0.87f, 0.12f, 0.93f, 0.23f, 0.95f,
-            0.32f, 0.96f, 0.31f, 0.99f, 0.29f, 1f,
-            0.19f, 1f, 0.09f, 1f, 0f, 1f)
-        // Abajo a la derecha
-        blob(colors.blob, 55,
-            1f, 0.91f, 0.86f, 0.92f, 0.84f, 0.97f, 0.68f, 0.98f,
-            0.61f, 0.985f, 0.60f, 1f, 0.60f, 1f,
-            0.73f, 1f, 0.87f, 1f, 1f, 1f)
+        wavy(w * 0.97f, h * 0.05f, unit * 0.30f, 9, t * 0.12f)
+        shape(colors.blobAlt, 75)
+        wavy(w * 0.02f, h * 0.95f, unit * 0.34f, 12, -t * 0.09f)
+        shape(colors.blob, 75)
+        wavy(w * 0.99f, h * 0.72f, unit * 0.22f, 8, -t * 0.14f)
+        shape(colors.blobAlt, 60)
+        wavy(w * 0.0f, h * 0.34f, unit * 0.15f, 7, t * 0.16f)
+        shape(colors.blob, 55)
+
+        wavy(w * 0.80f, h * 0.98f, unit * 0.15f, 7, t * 0.20f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(3f)
+        paint.color = withAlpha(colors.sparkle, 80)
+        canvas.drawPath(path, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    /** De vez en cuando cruza flotando una estrellita de cinco puntas. */
+    private fun drawStars(canvas: Canvas, w: Float, h: Float, t: Float) {
+        paint.style = Paint.Style.FILL
+        for (slot in 0 until 3) {
+            val period = 7f + slot * 2.3f
+            val time = t + slot * 3.1f
+            val progress = (time % period) / period * 2f
+            if (progress > 1f) continue
+
+            val random = Random((time / period).toInt() * 31 + slot)
+            val startX = random.nextFloat() * w
+            val startY = (0.15f + 0.8f * random.nextFloat()) * h
+            val drift = (random.nextFloat() - 0.5f) * w * 0.25f
+            val x = startX + drift * progress
+            val y = startY - h * 0.14f * progress
+            val radius = dp(6f + 4f * random.nextFloat())
+            val fade = sin(progress * PI.toFloat())
+
+            path.rewind()
+            for (i in 0 until 10) {
+                val angle = -PI.toFloat() / 2f + i * PI.toFloat() / 5f + progress * 2f
+                val r = if (i % 2 == 0) radius else radius * 0.45f
+                val px = x + r * cos(angle)
+                val py = y + r * sin(angle)
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            paint.color = withAlpha(if (slot % 2 == 0) colors.sparkle else colors.label, (230 * fade).toInt())
+            canvas.drawPath(path, paint)
+        }
     }
 
     private fun drawDots(canvas: Canvas, w: Float, h: Float) {
@@ -192,8 +222,7 @@ class DsSkinBackground(context: Context) {
         paint.style = Paint.Style.FILL
     }
 
-    private fun drawParticles(canvas: Canvas, width: Float, height: Float) {
-        val t = (SystemClock.uptimeMillis() % 3_600_000L) / 1000f
+    private fun drawParticles(canvas: Canvas, width: Float, height: Float, t: Float) {
         paint.style = Paint.Style.FILL
 
         particles.forEachIndexed { index, p ->
@@ -225,7 +254,7 @@ class DsSkinBackground(context: Context) {
 /** Dibuja los controles: cristal suave con borde claro. */
 class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
 
-    enum class Kind { DPAD, BUTTONS, L, R, SELECT, START, PAUSE, LID, TOUCH, MIC, FAST_FORWARD }
+    enum class Kind { DPAD, BUTTONS, L, R, SELECT, START, SWAP, PAUSE, LID, TOUCH, MIC, FAST_FORWARD }
 
     /** Estado de los botones que se encienden y apagan. */
     var active = kind != Kind.FAST_FORWARD
@@ -255,6 +284,7 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
             Kind.R -> drawShoulder(canvas, w, h, "R")
             Kind.SELECT -> drawTextCircle(canvas, w, h, "SELECT")
             Kind.START -> drawTextCircle(canvas, w, h, "START")
+            Kind.SWAP -> drawSwap(canvas, w, h)
             else -> drawIconCircle(canvas, w, h)
         }
         canvas.restore()
@@ -340,9 +370,30 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
     }
 
     private fun drawTextCircle(canvas: Canvas, w: Float, h: Float, label: String) {
-        val radius = min(w, h) * 0.47f
-        glass(canvas, circle(w / 2f, h / 2f, radius), radius * 0.07f)
-        text(canvas, label, w / 2f, h / 2f, radius * 0.46f)
+        // Alargado en horizontal, redondo en vertical
+        if (w > h * 1.3f) {
+            val height = h * 0.9f
+            glass(canvas, roundPath(RectF(h * 0.05f, (h - height) / 2f, w - h * 0.05f, (h + height) / 2f), height / 2f), height * 0.05f)
+            text(canvas, label, w / 2f, h / 2f, height * 0.42f)
+        } else {
+            val radius = min(w, h) * 0.47f
+            glass(canvas, circle(w / 2f, h / 2f, radius), radius * 0.07f)
+            text(canvas, label, w / 2f, h / 2f, radius * 0.46f)
+        }
+    }
+
+    /** Dos pantallas encimadas, para intercambiarlas. */
+    private fun drawSwap(canvas: Canvas, w: Float, h: Float) {
+        val height = h * 0.9f
+        val width = if (w > h * 1.3f) w - h * 0.1f else height
+        glass(canvas, roundPath(RectF((w - width) / 2f, (h - height) / 2f, (w + width) / 2f, (h + height) / 2f), height / 2f), height * 0.05f)
+
+        val unit = height * 0.22f
+        val cx = w / 2f
+        val cy = h / 2f
+        stroke(colors.label, height * 0.06f)
+        canvas.drawRoundRect(RectF(cx - unit * 1.4f, cy - unit * 1.1f, cx + unit * 0.5f, cy + unit * 0.3f), unit * 0.25f, unit * 0.25f, paint)
+        canvas.drawRoundRect(RectF(cx - unit * 0.5f, cy - unit * 0.3f, cx + unit * 1.4f, cy + unit * 1.1f), unit * 0.25f, unit * 0.25f, paint)
     }
 
     private fun drawIconCircle(canvas: Canvas, w: Float, h: Float) {

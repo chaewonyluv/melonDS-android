@@ -76,6 +76,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             LayoutComponent.BUTTON_SELECT to DsSkinDrawable.Kind.SELECT,
             LayoutComponent.BUTTON_START to DsSkinDrawable.Kind.START,
             LayoutComponent.BUTTON_PAUSE to DsSkinDrawable.Kind.PAUSE,
+            LayoutComponent.BUTTON_SWAP_SCREENS to DsSkinDrawable.Kind.SWAP,
             LayoutComponent.BUTTON_HINGE to DsSkinDrawable.Kind.LID,
             LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT to DsSkinDrawable.Kind.TOUCH,
             LayoutComponent.BUTTON_MICROPHONE_TOGGLE to DsSkinDrawable.Kind.MIC,
