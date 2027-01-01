@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -341,6 +342,8 @@ internal fun RomCarousel(
                     modifier = Modifier
                         .width(tile + lerp(0.dp, 12.dp, progress))
                         .graphicsLayer {
+                            // La transparencia no usa una capa aparte, que recortaba en cuadrado la tarjeta al crecer
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                             // Efecto carrusel: los juegos se encogen y atenuan al alejarse del centro
                             val layout = listState.layoutInfo
                             val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
