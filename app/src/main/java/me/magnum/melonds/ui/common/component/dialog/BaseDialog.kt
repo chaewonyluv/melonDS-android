@@ -88,6 +88,6 @@ fun DialogButton(
         enabled = enabled,
         colors = melonTextButtonColors(),
     ) {
-        Text(text.uppercase())
+        Text(text)
     }
 }
