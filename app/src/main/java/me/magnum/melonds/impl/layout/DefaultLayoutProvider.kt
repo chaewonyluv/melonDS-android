@@ -112,6 +112,10 @@ class DefaultLayoutProvider(
         val smallButtonsSize = screenUnitsConverter.dpToPixels(40f).toInt()
         val spacing4dp = screenUnitsConverter.dpToPixels(4f).toInt()
 
+        if (singleScreenComponent == null) {
+            return buildSkinPortraitLayout(width, height, insets)
+        }
+
         var screenWidth = safeWidth
         var screenHeight = (safeWidth / consoleAspectRatio).toInt()
 
@@ -160,6 +164,58 @@ class DefaultLayoutProvider(
                 PositionedLayoutComponent(Rect(width / 2 - smallButtonsSize - (spacing4dp / 2.0).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
                 PositionedLayoutComponent(Rect(width / 2 + (spacing4dp / 2.0).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
                 PositionedLayoutComponent(Rect(width / 2 + smallButtonsSize + (spacing4dp * 1.5).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
+            )
+        )
+    }
+
+    /**
+     * Disposicion vertical de la skin: pantallas enmarcadas, L y R debajo, cruceta y botones abajo.
+     */
+    private fun buildSkinPortraitLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
+        fun px(dp: Float) = screenUnitsConverter.dpToPixels(dp).toInt()
+
+        val safeLeft = insets.left
+        val safeRight = width - insets.right
+        val safeBottom = height - insets.bottom
+        val safeWidth = safeRight - safeLeft
+        val safeHeight = safeBottom - insets.top
+
+        val large = px(144f)
+        val lrWidth = px(92f)
+        val lrHeight = px(44f)
+        val small = px(40f)
+        val startWidth = px(56f)
+        val startHeight = px(48f)
+        val spacing = px(4f)
+
+        var screenWidth = safeWidth - px(44f)
+        var screenHeight = (screenWidth / consoleAspectRatio).toInt()
+        val available = safeHeight - px(12f) - px(18f) - px(14f) - lrHeight - large - px(28f)
+        if (screenHeight * 2 > available) {
+            screenHeight = available / 2
+            screenWidth = (screenHeight * consoleAspectRatio).toInt()
+        }
+        val screenX = safeLeft + (safeWidth - screenWidth) / 2
+        val topY = insets.top + px(12f)
+        val bottomY = topY + screenHeight + px(18f)
+        val utilityY = bottomY + screenHeight + px(14f)
+        val padY = safeBottom - large - px(28f)
+        val center = width / 2
+
+        return ScreenLayout(
+            listOf(
+                PositionedLayoutComponent(Rect(screenX, topY, screenWidth, screenHeight), LayoutComponent.TOP_SCREEN),
+                PositionedLayoutComponent(Rect(screenX, bottomY, screenWidth, screenHeight), LayoutComponent.BOTTOM_SCREEN),
+                PositionedLayoutComponent(Rect(safeLeft + px(10f), padY, large, large), LayoutComponent.DPAD),
+                PositionedLayoutComponent(Rect(safeRight - large - px(10f), padY, large, large), LayoutComponent.BUTTONS),
+                PositionedLayoutComponent(Rect(safeLeft, utilityY, lrWidth, lrHeight), LayoutComponent.BUTTON_L),
+                PositionedLayoutComponent(Rect(safeRight - lrWidth, utilityY, lrWidth, lrHeight), LayoutComponent.BUTTON_R),
+                PositionedLayoutComponent(Rect(center - startWidth - spacing / 2, safeBottom - startHeight, startWidth, startHeight), LayoutComponent.BUTTON_SELECT),
+                PositionedLayoutComponent(Rect(center + spacing / 2, safeBottom - startHeight, startWidth, startHeight), LayoutComponent.BUTTON_START),
+                PositionedLayoutComponent(Rect(center - small * 2 - spacing * 3 / 2, utilityY, small, small), LayoutComponent.BUTTON_HINGE),
+                PositionedLayoutComponent(Rect(center - small - spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
+                PositionedLayoutComponent(Rect(center + spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
+                PositionedLayoutComponent(Rect(center + small + spacing * 3 / 2, utilityY, small, small), LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
             )
         )
     }
