@@ -113,8 +113,8 @@ fun RomListScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("mi_app", Context.MODE_PRIVATE) }
-    var gridView by remember { mutableStateOf(prefs.getBoolean("grid", false)) }
+    // La vista de cuadricula se quito: en vertical siempre es carrusel
+    val gridView = false
 
     BackHandler(isSearchActive) {
         isSearchActive = false
@@ -196,10 +196,7 @@ fun RomListScreen(
                     } else {
                         RomListTopBar(
                             gridView = gridView,
-                            onToggleView = {
-                                gridView = !gridView
-                                prefs.edit().putBoolean("grid", gridView).apply()
-                            },
+                            onToggleView = {},
                             showOverflowMenu = showOverflowMenu,
                             onOverflowMenuChange = { showOverflowMenu = it },
                             onSearchClick = { isSearchActive = true },
@@ -289,7 +286,9 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()),
                 grid = gridView,
-                header = if (!gridView && !isSearchActive && !roms.isNullOrEmpty()) {
+                // Las capsulas solo aparecen como resultados de busqueda
+                showItems = isSearchActive,
+                header = if (!isSearchActive && !roms.isNullOrEmpty()) {
                     {
                         // Los ultimos jugados van primero en el carrusel
                         val recent = roms.sortedByDescending { it.lastPlayed?.time ?: 0L }.take(10)
@@ -303,6 +302,13 @@ fun RomListScreen(
                                 retrieveTitleIcon = retrieveRomIcon,
                             )
                             SectionTitle("Todos los juegos")
+                            RomStack(
+                                roms = roms,
+                                color = color,
+                                onRomSelected = onRomSelected,
+                                onConfigClick = onRomConfigClick,
+                                retrieveTitleIcon = retrieveRomIcon,
+                            )
                         }
                     }
                 } else {
@@ -534,7 +540,7 @@ private fun RomListTopBar(
                     onNavigateToDsiWareManager = onNavigateToDsiWareManager,
                     onRefresh = onRefresh,
                     onNavigateToSettings = onNavigateToSettings,
-                    showViewToggle = true,
+                    showViewToggle = false,
                 )
             }
         },
@@ -567,7 +573,7 @@ private fun ActionPill(
 
     Row(
         modifier = Modifier
-            .padding(end = if (showViewToggle) 8.dp else 0.dp)
+            .padding(end = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.dp else 8.dp)
             .background(cardColor().copy(alpha = 0.85f), CircleShape)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {

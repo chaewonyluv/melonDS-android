@@ -8,7 +8,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.Spring
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.derivedStateOf
@@ -87,6 +89,7 @@ fun RomList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     grid: Boolean = false,
     header: (@Composable () -> Unit)? = null,
+    showItems: Boolean = true,
     romItem: @Composable (Modifier, Rom) -> Unit,
 ) {
     val pullRefreshState = rememberPullRefreshState(
@@ -135,8 +138,10 @@ fun RomList(
                             if (header != null) {
                                 item(key = "encabezado") { header() }
                             }
-                            items(items = roms, key = { it.uri.toString() }) { rom ->
-                                romItem(Modifier.animateItem(), rom)
+                            if (showItems) {
+                                items(items = roms, key = { it.uri.toString() }) { rom ->
+                                    romItem(Modifier.animateItem(), rom)
+                                }
                             }
                         }
                     }
@@ -407,14 +412,19 @@ internal fun RomStack(
     onConfigClick: (Rom) -> Unit,
     retrieveTitleIcon: suspend (Rom) -> RomIcon,
 ) {
-    val height = 260.dp
+    val height = 270.dp
     val state = rememberCarouselState { roms.size }
 
     HorizontalMultiBrowseCarousel(
         state = state,
-        preferredItemWidth = 220.dp,
+        preferredItemWidth = 250.dp,
         modifier = Modifier.fillMaxWidth().height(height),
         itemSpacing = 8.dp,
+        // El impulso depende de la fuerza del deslizamiento y frena con un resorte suave
+        flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(
+            state = state,
+            snapAnimationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow),
+        ),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) { index ->
         val rom = roms.getOrNull(index)
@@ -444,10 +454,10 @@ internal fun RomStack(
                 Image(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(bottom = 40.dp)
-                        .size(124.dp)
+                        .padding(bottom = 48.dp)
+                        .size(156.dp)
                         .graphicsLayer { translationX = info.maskRect.center.x - info.maxSize / 2f }
-                        .clip(RoundedCornerShape(24.dp)),
+                        .clip(RoundedCornerShape(28.dp)),
                     bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
                     contentDescription = rom.config.customName ?: rom.name,
                     filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
@@ -467,7 +477,7 @@ internal fun RomStack(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colors.onSurface,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
