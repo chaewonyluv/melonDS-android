@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ControlCamera
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FastRewind
@@ -167,6 +169,8 @@ private fun iconFor(option: PauseMenuOption): ImageVector = when (option) {
 /** Menu de pausa: mosaicos grandes en dos columnas. */
 internal fun ComponentActivity.showMaterialPauseMenu(
     options: List<PauseMenuOption>,
+    joystickEnabled: Boolean,
+    onToggleJoystick: () -> Unit,
     onSelected: (PauseMenuOption) -> Unit,
     onDismiss: () -> Unit,
     onCancel: () -> Unit,
@@ -183,6 +187,19 @@ internal fun ComponentActivity.showMaterialPauseMenu(
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Continuar", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(8.dp))
+        FilledTonalButton(
+            onClick = {
+                onToggleJoystick()
+                dialog.cancel()
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = CircleShape,
+        ) {
+            Icon(if (joystickEnabled) Icons.Rounded.ControlCamera else Icons.Rounded.Gamepad, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (joystickEnabled) "Cambiar a cruceta" else "Cambiar a joystick", style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(12.dp))
 

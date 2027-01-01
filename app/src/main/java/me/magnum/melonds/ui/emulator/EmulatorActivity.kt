@@ -852,6 +852,8 @@ class EmulatorActivity : AppCompatActivity() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         showMaterialPauseMenu(
             options = pauseMenu.options,
+            joystickEnabled = binding.viewLayoutControls.isJoystickEnabled,
+            onToggleJoystick = { binding.viewLayoutControls.toggleJoystick() },
             onSelected = { viewModel.onPauseMenuOptionSelected(it) },
             onDismiss = { activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU) },
             onCancel = { viewModel.resumeEmulator() },

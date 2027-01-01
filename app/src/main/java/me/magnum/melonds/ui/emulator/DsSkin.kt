@@ -254,7 +254,7 @@ class DsSkinBackground(context: Context) {
 /** Dibuja los controles: cristal suave con borde claro. */
 class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
 
-    enum class Kind { DPAD, BUTTONS, L, R, SELECT, START, SWAP, PAUSE, LID, TOUCH, MIC, FAST_FORWARD }
+    enum class Kind { DPAD, JOYSTICK, BUTTONS, L, R, SELECT, START, SWAP, PAUSE, LID, TOUCH, MIC, FAST_FORWARD }
 
     /** Estado de los botones que se encienden y apagan. */
     var active = kind != Kind.FAST_FORWARD
@@ -262,6 +262,16 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
             field = value
             invalidateSelf()
         }
+
+    /** Posicion de la palanca del joystick, de -1 a 1. */
+    private var knobX = 0f
+    private var knobY = 0f
+
+    fun moveKnob(x: Float, y: Float) {
+        knobX = x
+        knobY = y
+        invalidateSelf()
+    }
 
     private val colors = SkinColors(context)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -279,6 +289,7 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
         val unit = min(w, h)
         when (kind) {
             Kind.DPAD -> drawDpad(canvas, unit)
+            Kind.JOYSTICK -> drawJoystick(canvas, unit)
             Kind.BUTTONS -> drawButtons(canvas, unit)
             Kind.L -> drawShoulder(canvas, w, h, "L")
             Kind.R -> drawShoulder(canvas, w, h, "R")
@@ -346,6 +357,41 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
         canvas.drawLine(size * 0.12f, center, size * 0.25f, center, paint)
         canvas.drawLine(size * 0.75f, center, size * 0.88f, center, paint)
         paint.strokeCap = Paint.Cap.BUTT
+    }
+
+    private fun drawJoystick(canvas: Canvas, size: Float) {
+        val center = size / 2f
+        glass(canvas, circle(center, center, size * 0.48f), size * 0.012f)
+
+        // Marcas de las cuatro direcciones
+        stroke(colors.label, size * 0.035f)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        for (turn in 0 until 4) {
+            canvas.save()
+            canvas.rotate(turn * 90f, center, center)
+            val arrow = Path().apply {
+                moveTo(center - size * 0.045f, size * 0.125f)
+                lineTo(center, size * 0.08f)
+                lineTo(center + size * 0.045f, size * 0.125f)
+            }
+            canvas.drawPath(arrow, paint)
+            canvas.restore()
+        }
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.strokeJoin = Paint.Join.MITER
+
+        // Palanca
+        val x = center + knobX * size * 0.23f
+        val y = center + knobY * size * 0.23f
+        fill(withAlpha(Color.BLACK, 60))
+        canvas.drawCircle(x, y + size * 0.02f, size * 0.235f, paint)
+        fill(withAlpha(colors.glass, 200))
+        canvas.drawCircle(x, y, size * 0.23f, paint)
+        stroke(colors.label, size * 0.016f)
+        canvas.drawCircle(x, y, size * 0.23f, paint)
+        stroke(withAlpha(colors.label, 150), size * 0.022f)
+        canvas.drawCircle(x, y, size * 0.13f, paint)
     }
 
     private fun drawButtons(canvas: Canvas, size: Float) {

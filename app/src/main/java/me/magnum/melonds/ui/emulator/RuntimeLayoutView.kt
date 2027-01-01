@@ -1,6 +1,9 @@
 package me.magnum.melonds.ui.emulator
 
+import android.animation.ValueAnimator
 import android.graphics.Canvas
+import android.view.MotionEvent
+import android.view.View
 import android.graphics.Rect
 import android.widget.ImageView
 import android.content.Context
@@ -15,6 +18,7 @@ import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.ui.common.LayoutView
 import me.magnum.melonds.ui.emulator.input.ButtonsInputHandler
 import me.magnum.melonds.ui.emulator.input.DpadInputHandler
+import me.magnum.melonds.ui.emulator.input.FeedbackInputHandler
 import me.magnum.melonds.ui.emulator.input.FrontendInputHandler
 import me.magnum.melonds.ui.emulator.input.IInputListener
 import me.magnum.melonds.ui.emulator.input.SingleButtonInputHandler
@@ -24,6 +28,8 @@ import me.magnum.melonds.ui.emulator.model.ConnectedControllersState
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.hypot
 
 @AndroidEntryPoint
 class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutView(context, attrs) {
@@ -42,8 +48,26 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var hasCustomBackground = false
     private val skinBackground = DsSkinBackground(context)
 
+    private val preferences = context.getSharedPreferences("mi_app", Context.MODE_PRIVATE)
+
+    /** Verdadero si se usa el joystick en lugar de la cruceta. */
+    var isJoystickEnabled = preferences.getBoolean("joystick", false)
+        private set
+
     init {
         setWillNotDraw(false)
+    }
+
+    fun toggleJoystick() {
+        isJoystickEnabled = !isJoystickEnabled
+        preferences.edit().putBoolean("joystick", isJoystickEnabled).apply()
+        applyDirectionSkin()
+        updateInputs()
+    }
+
+    private fun applyDirectionSkin() {
+        val kind = if (isJoystickEnabled) DsSkinDrawable.Kind.JOYSTICK else DsSkinDrawable.Kind.DPAD
+        (getLayoutComponentView(LayoutComponent.DPAD)?.view as? ImageView)?.setImageDrawable(DsSkinDrawable(context, kind))
     }
 
     /** Si el usuario eligio su propio fondo, la skin no lo tapa. */
@@ -68,8 +92,8 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     }
 
     private fun applySkin() {
+        applyDirectionSkin()
         listOf(
-            LayoutComponent.DPAD to DsSkinDrawable.Kind.DPAD,
             LayoutComponent.BUTTONS to DsSkinDrawable.Kind.BUTTONS,
             LayoutComponent.BUTTON_L to DsSkinDrawable.Kind.L,
             LayoutComponent.BUTTON_R to DsSkinDrawable.Kind.R,
@@ -149,7 +173,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
         val enableHapticFeedback = currentRuntimeLayout.isHapticFeedbackEnabled
         systemInputHandler?.let {
-            getLayoutComponentView(LayoutComponent.DPAD)?.view?.setOnTouchListener(DpadInputHandler(it, enableHapticFeedback, touchVibrator))
+            val directionHandler = if (isJoystickEnabled) {
+                JoystickInputHandler(it, enableHapticFeedback, touchVibrator)
+            } else {
+                DpadInputHandler(it, enableHapticFeedback, touchVibrator)
+            }
+            getLayoutComponentView(LayoutComponent.DPAD)?.view?.setOnTouchListener(directionHandler)
             getLayoutComponentView(LayoutComponent.BUTTONS)?.view?.setOnTouchListener(ButtonsInputHandler(it, enableHapticFeedback, touchVibrator))
             getLayoutComponentView(LayoutComponent.BUTTON_L)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.L, enableHapticFeedback, touchVibrator))
             getLayoutComponentView(LayoutComponent.BUTTON_R)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.R, enableHapticFeedback, touchVibrator))
@@ -245,6 +274,101 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             if (!component.isScreen()) {
                 getLayoutComponentView(component)?.view?.isVisible = true
             }
+        }
+    }
+}
+/** Joystick: la palanca sigue al dedo y pulsa las direcciones de la cruceta, incluidas las diagonales. */
+private class JoystickInputHandler(
+    inputListener: IInputListener,
+    enableHapticFeedback: Boolean,
+    touchVibrator: TouchVibrator,
+) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
+
+    private val pressed = mutableSetOf<Input>()
+    private var pointerId = MotionEvent.INVALID_POINTER_ID
+    private var knobX = 0f
+    private var knobY = 0f
+    private var returnAnimation: ValueAnimator? = null
+
+    override fun onTouch(v: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (pointerId == MotionEvent.INVALID_POINTER_ID) {
+                    returnAnimation?.cancel()
+                    pointerId = event.getPointerId(event.actionIndex)
+                    follow(v, event.getX(event.actionIndex), event.getY(event.actionIndex))
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(pointerId)
+                if (index >= 0) follow(v, event.getX(index), event.getY(index))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == pointerId) release(v)
+            }
+            MotionEvent.ACTION_CANCEL -> release(v)
+        }
+        return true
+    }
+
+    private fun follow(view: View, touchX: Float, touchY: Float) {
+        val size = minOf(view.width, view.height).toFloat()
+        if (size <= 0f) return
+
+        var x = (touchX - view.width / 2f) / (size * 0.32f)
+        var y = (touchY - view.height / 2f) / (size * 0.32f)
+        val length = hypot(x, y)
+        if (length > 1f) {
+            x /= length
+            y /= length
+        }
+        move(view, x, y)
+
+        val directions = mutableSetOf<Input>()
+        if (hypot(x, y) > 0.3f) {
+            // 0.38 deja ocho zonas iguales: cuatro rectas y cuatro diagonales
+            val threshold = 0.38f * hypot(x, y)
+            if (abs(x) > threshold) directions.add(if (x > 0f) Input.RIGHT else Input.LEFT)
+            if (abs(y) > threshold) directions.add(if (y > 0f) Input.DOWN else Input.UP)
+        }
+        press(view, directions)
+    }
+
+    private fun press(view: View, directions: Set<Input>) {
+        val released = pressed - directions
+        val added = directions - pressed
+        released.forEach { inputListener.onKeyReleased(it) }
+        added.forEach { inputListener.onKeyPress(it) }
+        pressed.removeAll(released)
+        pressed.addAll(added)
+
+        if (added.isNotEmpty()) {
+            performHapticFeedback(view, HapticFeedbackType.KEY_PRESS)
+        } else if (released.isNotEmpty()) {
+            performHapticFeedback(view, HapticFeedbackType.KEY_RELEASE)
+        }
+    }
+
+    private fun move(view: View, x: Float, y: Float) {
+        knobX = x
+        knobY = y
+        ((view as? ImageView)?.drawable as? DsSkinDrawable)?.moveKnob(x, y)
+    }
+
+    private fun release(view: View) {
+        pointerId = MotionEvent.INVALID_POINTER_ID
+        press(view, emptySet())
+
+        // La palanca regresa sola al centro
+        val startX = knobX
+        val startY = knobY
+        returnAnimation = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 110
+            addUpdateListener {
+                val amount = it.animatedValue as Float
+                move(view, startX * amount, startY * amount)
+            }
+            start()
         }
     }
 }
