@@ -190,16 +190,17 @@ class DefaultLayoutProvider(
 
         var screenWidth = safeWidth - px(44f)
         var screenHeight = (screenWidth / consoleAspectRatio).toInt()
-        val available = safeHeight - px(12f) - px(18f) - px(14f) - lrHeight - large - px(28f)
+        val available = safeHeight - px(14f) - px(30f) - px(8f) - lrHeight - large - px(40f)
         if (screenHeight * 2 > available) {
             screenHeight = available / 2
             screenWidth = (screenHeight * consoleAspectRatio).toInt()
         }
         val screenX = safeLeft + (safeWidth - screenWidth) / 2
-        val topY = insets.top + px(12f)
-        val bottomY = topY + screenHeight + px(18f)
-        val utilityY = bottomY + screenHeight + px(14f)
-        val padY = safeBottom - large - px(28f)
+        val topY = insets.top + px(14f)
+        val bottomY = topY + screenHeight + px(30f)
+        val utilityY = bottomY + screenHeight + px(8f)
+        val utilityBottom = utilityY + lrHeight
+        val padY = utilityBottom + ((safeBottom - px(40f) - utilityBottom - large) / 2).coerceAtLeast(0)
         val center = width / 2
 
         return ScreenLayout(
@@ -216,6 +217,7 @@ class DefaultLayoutProvider(
                 PositionedLayoutComponent(Rect(center - small - spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
                 PositionedLayoutComponent(Rect(center + spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
                 PositionedLayoutComponent(Rect(center + small + spacing * 3 / 2, utilityY, small, small), LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
+                PositionedLayoutComponent(Rect(safeRight - px(56f), safeBottom - px(40f), px(44f), px(36f)), LayoutComponent.BUTTON_PAUSE),
             )
         )
     }
