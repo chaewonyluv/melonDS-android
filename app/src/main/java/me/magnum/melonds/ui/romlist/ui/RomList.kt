@@ -1,6 +1,17 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +86,7 @@ fun RomList(
     onRefresh: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     grid: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
     romItem: @Composable (Modifier, Rom) -> Unit,
 ) {
     val pullRefreshState = rememberPullRefreshState(
@@ -120,6 +132,9 @@ fun RomList(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = contentPadding,
                         ) {
+                            if (header != null) {
+                                item(key = "encabezado") { header() }
+                            }
                             items(items = roms, key = { it.uri.toString() }) { rom ->
                                 romItem(Modifier.animateItem(), rom)
                             }
@@ -248,14 +263,32 @@ internal fun RomCarousel(
     )
     val progress = animated.coerceIn(0f, 1f)
     val listState = rememberLazyListState()
+    var selected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(compact) {
-        if (compact) listState.scrollToItem(0)
+        if (compact) {
+            selected = null
+            listState.scrollToItem(0)
+        }
     }
+    BackHandler(selected != null && !compact) { selected = null }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val largeTile = (maxHeight - 64.dp).coerceIn(96.dp, 180.dp)
+        // Debajo del juego elegido se reserva espacio para la capsula de ajustes
+        val selectedTile = (maxHeight - 52.dp).coerceIn(110.dp, 260.dp)
+        val largeTile = selectedTile * 0.88f
         val smallTile = (maxHeight - 28.dp).coerceIn(44.dp, 68.dp)
-        val tile = lerp(largeTile, smallTile, progress)
+        val density = LocalDensity.current
+
+        // Centra el juego elegido
+        LaunchedEffect(selected) {
+            val index = roms.indexOfFirst { it.uri.toString() == selected }
+            if (index >= 0) {
+                val offset = with(density) {
+                    32.dp.roundToPx() - (listState.layoutInfo.viewportSize.width - selectedTile.roundToPx()) / 2
+                }
+                listState.animateScrollToItem(index, offset)
+            }
+        }
         LazyRow(
             state = listState,
             modifier = Modifier.fillMaxWidth(),
@@ -269,56 +302,201 @@ internal fun RomCarousel(
                 LaunchedEffect(rom.hashCode()) {
                     romIcon = retrieveTitleIcon(rom)
                 }
+                val isSelected = !compact && selected == rom.uri.toString()
+                val restingTile by animateDpAsState(
+                    targetValue = if (isSelected) selectedTile else largeTile,
+                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 300f),
+                    label = "tamano",
+                )
+                val tile = lerp(restingTile, smallTile, progress)
+                val name = rom.config.customName ?: rom.name
+
                 Column(
                     modifier = Modifier.animateItem().width(tile + lerp(0.dp, 12.dp, progress)),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(lerp(10.dp, 6.dp, progress)),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(
                         Modifier
                             .size(tile)
-                            .clip(RoundedCornerShape(lerp(32.dp, tile / 2, progress)))
+                            .clip(RoundedCornerShape(lerp(36.dp, tile / 2, progress)))
                             .background(color)
-                            .clickable { onRomSelected(rom) },
+                            .clickable {
+                                // Primer toque: elegir. Segundo toque: jugar
+                                if (compact || isSelected) onRomSelected(rom) else selected = rom.uri.toString()
+                            },
                     ) {
                         Image(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(lerp(20.dp, 11.dp, progress))
-                                .clip(RoundedCornerShape(lerp(16.dp, 10.dp, progress))),
+                                .padding(
+                                    start = lerp(40.dp, 11.dp, progress),
+                                    end = lerp(40.dp, 11.dp, progress),
+                                    top = lerp(24.dp, 11.dp, progress),
+                                    bottom = lerp(56.dp, 11.dp, progress),
+                                )
+                                .clip(RoundedCornerShape(lerp(20.dp, 10.dp, progress))),
                             bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
-                            contentDescription = null,
+                            contentDescription = name,
                             filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
                         )
-                        // El boton de ajustes se desvanece al pasar a iconos circulares
-                        if (!compact && progress < 0.6f) {
-                            val visibility = 1f - progress / 0.6f
-                            IconButton(
+                        if (progress < 0.5f) {
+                            Text(
+                                text = name,
                                 modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(8.dp)
-                                    .size(40.dp)
-                                    .graphicsLayer {
-                                        alpha = visibility
-                                        scaleX = visibility
-                                        scaleY = visibility
-                                    }
-                                    .background(MaterialTheme.colors.surface, CircleShape),
-                                onClick = { onConfigClick(rom) },
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                                    .graphicsLayer { alpha = 1f - progress * 2f },
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (progress >= 0.5f) {
+                        Text(
+                            text = name,
+                            modifier = Modifier.graphicsLayer { alpha = progress * 2f - 1f },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn() + scaleIn(spring(dampingRatio = 0.7f, stiffness = 400f)),
+                                exit = fadeOut() + scaleOut(),
                             ) {
-                                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 72.dp, height = 40.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .clickable { onConfigClick(rom) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Settings,
+                                        contentDescription = stringResource(R.string.rom_settings),
+                                        tint = MaterialTheme.colors.onSurface,
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Carrusel apilado de Material 3: una tarjeta grande y las siguientes asomandose */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RomStack(
+    roms: List<Rom>,
+    color: androidx.compose.ui.graphics.Color,
+    onRomSelected: (Rom) -> Unit,
+    onConfigClick: (Rom) -> Unit,
+    retrieveTitleIcon: suspend (Rom) -> RomIcon,
+) {
+    val height = 260.dp
+    val state = rememberCarouselState { roms.size }
+
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = 220.dp,
+        modifier = Modifier.fillMaxWidth().height(height),
+        itemSpacing = 8.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) { index ->
+        val rom = roms.getOrNull(index)
+        if (rom != null) {
+            val info = carouselItemDrawInfo
+            // 0 = tarjeta pequena, 1 = tarjeta principal
+            fun focus(): Float {
+                val range = info.maxSize - info.minSize
+                return if (range > 0f) ((info.size - info.minSize) / range).coerceIn(0f, 1f) else 1f
+            }
+            fun detailAlpha(): Float = ((focus() - 0.5f) * 2f).coerceIn(0f, 1f)
+            val showGear by remember(info) { derivedStateOf { focus() > 0.7f } }
+
+            var romIcon by remember(rom.uri) { mutableStateOf<RomIcon?>(null) }
+            LaunchedEffect(rom.hashCode()) {
+                romIcon = retrieveTitleIcon(rom)
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .maskClip(RoundedCornerShape(32.dp))
+                    .background(color)
+                    .clickable { onRomSelected(rom) },
+            ) {
+                Image(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 40.dp)
+                        .size(124.dp)
+                        .graphicsLayer { translationX = info.maskRect.center.x - info.maxSize / 2f }
+                        .clip(RoundedCornerShape(24.dp)),
+                    bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
+                    contentDescription = rom.config.customName ?: rom.name,
+                    filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
+                )
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .width(200.dp)
+                        .graphicsLayer {
+                            translationX = info.maskRect.left
+                            alpha = detailAlpha()
+                        }
+                        .padding(20.dp),
+                ) {
                     Text(
                         text = rom.config.customName ?: rom.name,
-                        fontSize = lerp(14.sp, 12.sp, progress),
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
                         color = MaterialTheme.colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = rom.fileName,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colors.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (showGear) {
+                    IconButton(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .graphicsLayer {
+                                translationX = info.maskRect.right - info.maxSize
+                                alpha = detailAlpha()
+                            }
+                            .padding(14.dp)
+                            .size(40.dp)
+                            .background(MaterialTheme.colors.surface, CircleShape),
+                        onClick = { onConfigClick(rom) },
+                    ) {
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.rom_settings),
+                            tint = MaterialTheme.colors.onSurface,
+                        )
+                    }
                 }
             }
         }

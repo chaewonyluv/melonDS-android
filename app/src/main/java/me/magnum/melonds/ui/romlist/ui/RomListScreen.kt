@@ -289,6 +289,25 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()),
                 grid = gridView,
+                header = if (!gridView && !isSearchActive && !roms.isNullOrEmpty()) {
+                    {
+                        // Los ultimos jugados van primero en el carrusel
+                        val recent = roms.sortedByDescending { it.lastPlayed?.time ?: 0L }.take(10)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle("Recientes")
+                            RomStack(
+                                roms = recent,
+                                color = color,
+                                onRomSelected = onRomSelected,
+                                onConfigClick = onRomConfigClick,
+                                retrieveTitleIcon = retrieveRomIcon,
+                            )
+                            SectionTitle("Todos los juegos")
+                        }
+                    }
+                } else {
+                    null
+                },
             ) { modifier, rom ->
                 RomCard(
                     modifier = modifier,
@@ -310,6 +329,16 @@ fun RomListScreen(
         }
     }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colors.onSurface,
+    )
 }
 
 private class Particle(val x: Float, val y: Float, val seed: Float)
@@ -636,7 +665,7 @@ private fun LandscapeHeader() {
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
