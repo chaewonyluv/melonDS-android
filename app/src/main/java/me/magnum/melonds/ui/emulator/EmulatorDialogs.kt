@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator
 
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -17,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,7 +84,7 @@ import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 import java.text.SimpleDateFormat
 
 /** Ventana flotante Material You con el fondo desenfocado. */
-private fun ComponentActivity.materialDialog(cancelable: Boolean = true, content: @Composable (ComponentDialog) -> Unit): ComponentDialog {
+private fun ComponentActivity.materialDialog(cancelable: Boolean = true, compact: Boolean = false, content: @Composable (ComponentDialog) -> Unit): ComponentDialog {
     val dialog = ComponentDialog(this)
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
     dialog.setCancelable(cancelable)
@@ -99,10 +101,10 @@ private fun ComponentActivity.materialDialog(cancelable: Boolean = true, content
                     appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
                 }
 
-                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compact) 6.dp else 12.dp), contentAlignment = Alignment.Center) {
                     Surface(
                         modifier = Modifier
-                            .widthIn(max = 440.dp)
+                            .widthIn(max = if (compact) 420.dp else 440.dp)
                             .fillMaxWidth()
                             .graphicsLayer {
                                 val scale = 0.85f + 0.15f * appear.value
@@ -110,12 +112,12 @@ private fun ComponentActivity.materialDialog(cancelable: Boolean = true, content
                                 scaleY = scale
                                 alpha = appear.value.coerceIn(0f, 1f)
                             },
-                        shape = RoundedCornerShape(36.dp),
+                        shape = RoundedCornerShape(if (compact) 28.dp else 36.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (blurEnabled) 0.84f else 1f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(if (compact) 12.dp else 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             content(dialog)
@@ -180,57 +182,89 @@ internal fun ComponentActivity.showMaterialPauseMenu(
     val circles = listOf(Color(0xFF67D4FF), Color(0xFFA1C9FF), Color(0xFFFFAEE4), Color(0xFFFFB683), Color(0xFF80DA88))
     val tints = listOf(Color(0xFF004E5F), Color(0xFF0641A0), Color(0xFF8D0053), Color(0xFF753403), Color(0xFF00522C))
 
-    val dialog = materialDialog { dialog ->
-        DialogTitle(title)
+    // En horizontal hay poca altura: botones lado a lado y mosaicos pequenos en tres columnas
+    val compact = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (compact) 3 else 2
+    val buttonHeight = if (compact) 42.dp else 56.dp
+    val switchText = if (joystickEnabled) "Cambiar a cruceta" else "Cambiar a joystick"
+    val switchIcon = if (joystickEnabled) Icons.Rounded.Gamepad else Icons.Rounded.ControlCamera
 
-        Button(onClick = { dialog.cancel() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = CircleShape) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Continuar", style = MaterialTheme.typography.titleMedium)
+    val dialog = materialDialog(compact = compact) { dialog ->
+        val resumeButton: @Composable (Modifier) -> Unit = { modifier ->
+            Button(onClick = { dialog.cancel() }, modifier = modifier.height(buttonHeight), shape = CircleShape) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Continuar", style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        FilledTonalButton(
-            onClick = {
-                onToggleJoystick()
-                dialog.cancel()
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = CircleShape,
-        ) {
-            Icon(if (joystickEnabled) Icons.Rounded.ControlCamera else Icons.Rounded.Gamepad, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (joystickEnabled) "Cambiar a cruceta" else "Cambiar a joystick", style = MaterialTheme.typography.titleMedium)
+        val switchButton: @Composable (Modifier) -> Unit = { modifier ->
+            FilledTonalButton(
+                onClick = {
+                    onToggleJoystick()
+                    dialog.cancel()
+                },
+                modifier = modifier.height(buttonHeight),
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(switchIcon, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(switchText, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, maxLines = 1)
+            }
         }
-        Spacer(Modifier.height(12.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.indices.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (compact) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                resumeButton(Modifier.weight(1f))
+                switchButton(Modifier.weight(1.3f))
+            }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            DialogTitle(title)
+            resumeButton(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            switchButton(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+            options.indices.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
                     row.forEach { index ->
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(68.dp)
-                                .clip(RoundedCornerShape(26.dp))
+                                .height(if (compact) 48.dp else 68.dp)
+                                .clip(RoundedCornerShape(if (compact) 18.dp else 26.dp))
                                 .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.9f))
                                 .clickable {
                                     onSelected(options[index])
                                     dialog.dismiss()
                                 }
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = if (compact) 8.dp else 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(40.dp).background(circles[index % 5], CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(iconFor(options[index]), contentDescription = null, tint = tints[index % 5])
+                            Box(Modifier.size(if (compact) 30.dp else 40.dp).background(circles[index % 5], CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    iconFor(options[index]),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(if (compact) 18.dp else 24.dp),
+                                    tint = tints[index % 5],
+                                )
                             }
                             Text(
                                 text = labels[index],
-                                modifier = Modifier.padding(start = 10.dp),
-                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(start = if (compact) 6.dp else 10.dp),
+                                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                             )
                         }
+                    }
+                    if (compact) {
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
