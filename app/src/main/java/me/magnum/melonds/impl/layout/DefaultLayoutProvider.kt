@@ -214,7 +214,7 @@ class DefaultLayoutProvider(
                 PositionedLayoutComponent(Rect(screenX, bottomY, screenWidth, screenHeight), LayoutComponent.BOTTOM_SCREEN),
                 component(safeLeft + px(10f), shoulderY, lrWidth, lrHeight, LayoutComponent.BUTTON_L),
                 component(safeRight - px(10f) - lrWidth, shoulderY, lrWidth, lrHeight, LayoutComponent.BUTTON_R),
-                component(center - px(75f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_HINGE),
+                component(center - px(75f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_PAUSE),
                 component(center - px(25f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
                 component(center + px(25f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
                 component(center + px(75f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
@@ -232,9 +232,11 @@ class DefaultLayoutProvider(
     private fun buildSkinLandscapeLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
         fun px(dp: Float) = screenUnitsConverter.dpToPixels(dp).toInt()
 
-        val safeLeft = insets.left
+        // El mismo margen a ambos lados (el de la camara) para que todo quede centrado
+        val sideInset = maxOf(insets.left, insets.right)
+        val safeLeft = sideInset
         val safeTop = insets.top
-        val safeRight = width - insets.right
+        val safeRight = width - sideInset
         val safeBottom = height - insets.bottom
         val safeWidth = safeRight - safeLeft
 
