@@ -2,15 +2,16 @@ package me.magnum.melonds.ui.emulator
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -20,6 +21,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.SystemClock
+import androidx.core.graphics.PathParser
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
@@ -28,23 +30,25 @@ import kotlin.random.Random
 private class SkinColors(context: Context) {
     private val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val top = if (dynamic) context.getColor(android.R.color.system_accent1_700) else Color.rgb(35, 85, 130)
-    val middle = if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(14, 38, 80)
-    val bottom = if (dynamic) context.getColor(android.R.color.system_accent3_800) else Color.rgb(52, 40, 84)
-    val glow = if (dynamic) context.getColor(android.R.color.system_accent1_200) else Color.rgb(150, 215, 255)
-    val sparkle = if (dynamic) context.getColor(android.R.color.system_accent3_200) else Color.rgb(240, 180, 230)
+    val backgroundTop = if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(12, 16, 68)
+    val backgroundBottom = if (dynamic) context.getColor(android.R.color.system_accent1_800) else Color.rgb(30, 36, 110)
+    val blob = if (dynamic) context.getColor(android.R.color.system_accent1_500) else Color.rgb(90, 100, 200)
+    val blobAlt = if (dynamic) context.getColor(android.R.color.system_accent3_500) else Color.rgb(140, 90, 180)
+    val glass = if (dynamic) context.getColor(android.R.color.system_accent1_300) else Color.rgb(140, 140, 220)
+    val label = if (dynamic) context.getColor(android.R.color.system_accent1_100) else Color.rgb(205, 200, 255)
+    val sparkle = if (dynamic) context.getColor(android.R.color.system_accent3_200) else Color.rgb(200, 150, 240)
 }
 
 private fun withAlpha(color: Int, alpha: Int) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
 private class Particle(val x: Float, val y: Float, val seed: Float)
 
-/** Fondo de la skin: degradado, marcos de cristal y particulas flotantes. */
+/** Fondo de la skin: formas suaves, puntos, marcos de las pantallas y particulas flotantes. */
 class DsSkinBackground(context: Context) {
 
     private val density = context.resources.displayMetrics.density
     private val colors = SkinColors(context)
-    private val particles = Random(7).let { random -> List(30) { Particle(random.nextFloat(), random.nextFloat(), random.nextFloat()) } }
+    private val particles = Random(11).let { random -> List(26) { Particle(random.nextFloat(), random.nextFloat(), random.nextFloat()) } }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val frame = RectF()
@@ -55,12 +59,12 @@ class DsSkinBackground(context: Context) {
 
     private fun dp(value: Float) = value * density
 
-    fun draw(canvas: Canvas, width: Int, height: Int, screens: List<Rect>, tray: Rect?) {
+    fun draw(canvas: Canvas, width: Int, height: Int, screens: List<Rect>) {
         if (width <= 0 || height <= 0) return
 
-        val key = "$width,$height,$screens,$tray"
+        val key = "$width,$height,$screens"
         if (key != cacheKey) {
-            cache = buildCache(width, height, screens, tray)
+            cache = buildCache(width, height, screens)
             cacheKey = key
         }
         cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
@@ -78,124 +82,114 @@ class DsSkinBackground(context: Context) {
         canvas.restore()
     }
 
-    private fun buildCache(width: Int, height: Int, screens: List<Rect>, tray: Rect?): Bitmap {
+    private fun buildCache(width: Int, height: Int, screens: List<Rect>): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = width.toFloat()
         val h = height.toFloat()
-        val size = min(w, h)
 
         paint.style = Paint.Style.FILL
         paint.color = Color.BLACK
-        paint.shader = LinearGradient(0f, 0f, w * 0.4f, h, intArrayOf(colors.top, colors.middle, colors.bottom), null, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, 0f, w * 0.3f, h, colors.backgroundTop, colors.backgroundBottom, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, paint)
 
-        fun glow(x: Float, y: Float, radius: Float, color: Int, alpha: Int) {
-            paint.shader = RadialGradient(x, y, radius, withAlpha(color, alpha), withAlpha(color, 0), Shader.TileMode.CLAMP)
-            canvas.drawCircle(x, y, radius, paint)
-        }
-        glow(w * 0.05f, h * 0.08f, size * 0.7f, colors.glow, 70)
-        glow(w * 0.1f, h * 0.68f, size * 0.75f, colors.glow, 60)
-        glow(w * 0.95f, h * 0.88f, size * 0.7f, colors.sparkle, 70)
-        glow(w * 0.02f, h * 0.24f, size * 0.12f, colors.sparkle, 60)
+        val size = min(w, h)
+        paint.shader = RadialGradient(0f, h * 0.32f, size * 0.8f, withAlpha(colors.blob, 70), withAlpha(colors.blob, 0), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
 
-        drawLines(canvas, w, h)
+        drawBlobs(canvas, w, h)
+        drawDots(canvas, w, h)
         screens.forEach { drawFrame(canvas, it) }
-        tray?.let { drawTray(canvas, it, h) }
 
-        // Huecos transparentes, con las esquinas apenas redondeadas, por donde se ve el juego
+        // Huecos transparentes por donde se ve el juego
         paint.style = Paint.Style.FILL
         paint.color = Color.BLACK
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         screens.forEach {
             frame.set(it)
-            canvas.drawRoundRect(frame, dp(5f), dp(5f), paint)
+            canvas.drawRoundRect(frame, dp(8f), dp(8f), paint)
         }
         paint.xfermode = null
         return bitmap
     }
 
-    private fun drawLines(canvas: Canvas, width: Float, height: Float) {
-        fun line(startX: Float, startY: Float, midX: Float, midY: Float, endY: Float) {
-            val bend = midX + if (midX > startX) dp(16f) else -dp(16f)
+    /** Formas organicas de las esquinas, descritas en fracciones de la pantalla. */
+    private fun drawBlobs(canvas: Canvas, w: Float, h: Float) {
+        fun blob(color: Int, alpha: Int, vararg p: Float) {
             path.rewind()
-            path.moveTo(startX, startY)
-            path.lineTo(midX, startY)
-            path.lineTo(bend, midY)
-            path.lineTo(bend, endY)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(4f)
-            paint.color = withAlpha(colors.glow, 25)
-            canvas.drawPath(path, paint)
-            paint.strokeWidth = dp(1.2f)
-            paint.color = withAlpha(colors.glow, 95)
-            canvas.drawPath(path, paint)
+            path.moveTo(p[0] * w, p[1] * h)
+            var i = 2
+            while (i + 5 < p.size) {
+                path.cubicTo(p[i] * w, p[i + 1] * h, p[i + 2] * w, p[i + 3] * h, p[i + 4] * w, p[i + 5] * h)
+                i += 6
+            }
+            path.close()
             paint.style = Paint.Style.FILL
-            canvas.drawCircle(bend, endY, dp(3f), paint)
+            paint.color = withAlpha(color, alpha)
+            canvas.drawPath(path, paint)
         }
 
-        line(width, height * 0.07f, width * 0.93f, height * 0.09f, height * 0.22f)
-        line(0f, height * 0.40f, width * 0.03f, height * 0.42f, height * 0.56f)
-        line(width, height * 0.58f, width * 0.96f, height * 0.56f, height * 0.44f)
-        line(0f, height * 0.94f, width * 0.08f, height * 0.92f, height * 0.88f)
-        line(width * 0.5f, height * 0.69f, width * 0.36f, height * 0.70f, height * 0.72f)
+        // Arriba a la derecha
+        blob(colors.blobAlt, 75,
+            0.70f, 0f, 0.58f, 0.03f, 0.60f, 0.07f, 0.76f, 0.07f,
+            0.94f, 0.07f, 0.92f, 0.16f, 1f, 0.17f,
+            1f, 0.12f, 1f, 0.04f, 1f, 0f)
+        // Derecha, en el centro
+        blob(colors.blobAlt, 45,
+            1f, 0.34f, 0.93f, 0.37f, 0.95f, 0.46f, 1f, 0.47f,
+            1f, 0.43f, 1f, 0.38f, 1f, 0.34f)
+        // Derecha, junto a R
+        blob(colors.blobAlt, 70,
+            1f, 0.60f, 0.86f, 0.62f, 0.82f, 0.66f, 0.89f, 0.70f,
+            0.93f, 0.73f, 0.90f, 0.77f, 1f, 0.78f,
+            1f, 0.72f, 1f, 0.66f, 1f, 0.60f)
+        // Izquierda
+        blob(colors.blob, 55,
+            0f, 0.63f, 0.09f, 0.65f, 0.14f, 0.71f, 0.10f, 0.75f,
+            0.07f, 0.78f, 0.01f, 0.76f, 0f, 0.82f,
+            0f, 0.76f, 0f, 0.70f, 0f, 0.63f)
+        // Abajo a la izquierda
+        blob(colors.blob, 75,
+            0f, 0.87f, 0.11f, 0.87f, 0.12f, 0.93f, 0.23f, 0.95f,
+            0.32f, 0.96f, 0.31f, 0.99f, 0.29f, 1f,
+            0.19f, 1f, 0.09f, 1f, 0f, 1f)
+        // Abajo a la derecha
+        blob(colors.blob, 55,
+            1f, 0.91f, 0.86f, 0.92f, 0.84f, 0.97f, 0.68f, 0.98f,
+            0.61f, 0.985f, 0.60f, 1f, 0.60f, 1f,
+            0.73f, 1f, 0.87f, 1f, 1f, 1f)
+    }
+
+    private fun drawDots(canvas: Canvas, w: Float, h: Float) {
+        paint.style = Paint.Style.FILL
+        paint.color = withAlpha(colors.glass, 55)
+        val step = dp(28f)
+        var row = 0
+        var y = step / 2f
+        while (y < h) {
+            var x = if (row % 2 == 0) step / 2f else step
+            while (x < w) {
+                canvas.drawCircle(x, y, dp(1.6f), paint)
+                x += step
+            }
+            y += step
+            row++
+        }
     }
 
     private fun drawFrame(canvas: Canvas, screen: Rect) {
-        val margin = dp(12f)
+        val margin = dp(2f)
         frame.set(screen.left - margin, screen.top - margin, screen.right + margin, screen.bottom + margin)
-        drawGlassPanel(canvas, frame, dp(20f))
-
-        // Borde interior que da profundidad a la pantalla
-        val inner = RectF(screen.left - dp(2f), screen.top - dp(2f), screen.right + dp(2f), screen.bottom + dp(2f))
+        val radius = dp(10f)
         paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(8f)
+        paint.color = withAlpha(colors.glass, 40)
+        canvas.drawRoundRect(frame, radius, radius, paint)
         paint.strokeWidth = dp(3f)
-        paint.color = Color.argb(110, 0, 10, 30)
-        canvas.drawRoundRect(inner, dp(7f), dp(7f), paint)
-        paint.strokeWidth = dp(1f)
-        paint.color = withAlpha(colors.glow, 110)
-        canvas.drawRoundRect(RectF(inner).apply { inset(-dp(2f), -dp(2f)) }, dp(9f), dp(9f), paint)
-
-        // Destellos en el borde superior e inferior
-        drawFlare(canvas, frame.centerX(), frame.top, frame.width() * 0.34f)
-        drawFlare(canvas, frame.centerX(), frame.bottom, frame.width() * 0.42f)
-    }
-
-    private fun drawGlassPanel(canvas: Canvas, rect: RectF, radius: Float) {
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(7f)
-        paint.color = withAlpha(colors.glow, 28)
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
+        paint.color = withAlpha(colors.glass, 190)
+        canvas.drawRoundRect(frame, radius, radius, paint)
         paint.style = Paint.Style.FILL
-        paint.color = Color.BLACK
-        paint.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(Color.argb(105, 215, 235, 255), Color.argb(45, 190, 215, 255), Color.argb(80, 200, 210, 255)), null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1.6f)
-        paint.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(Color.argb(210, 255, 255, 255), withAlpha(colors.glow, 70), Color.argb(170, 255, 255, 255)), null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-    }
-
-    private fun drawFlare(canvas: Canvas, x: Float, y: Float, halfWidth: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = Color.BLACK
-        paint.shader = LinearGradient(x - halfWidth, y, x + halfWidth, y,
-            intArrayOf(withAlpha(colors.glow, 0), Color.argb(240, 230, 250, 255), withAlpha(colors.glow, 0)), null, Shader.TileMode.CLAMP)
-        canvas.drawRect(x - halfWidth, y - dp(1.2f), x + halfWidth, y + dp(1.2f), paint)
-        paint.shader = null
-    }
-
-    private fun drawTray(canvas: Canvas, buttons: Rect, height: Float) {
-        frame.set(buttons.left - dp(10f), buttons.top - dp(8f), buttons.right + dp(10f), height + dp(30f))
-        drawGlassPanel(canvas, frame, dp(22f))
-        drawFlare(canvas, frame.centerX(), frame.top, frame.width() * 0.35f)
     }
 
     private fun drawParticles(canvas: Canvas, width: Float, height: Float) {
@@ -203,15 +197,14 @@ class DsSkinBackground(context: Context) {
         paint.style = Paint.Style.FILL
 
         particles.forEachIndexed { index, p ->
-            val rise = (p.y - t * (0.012f + 0.025f * p.seed)) % 1f
+            val rise = (p.y - t * (0.012f + 0.022f * p.seed)) % 1f
             val y = (if (rise < 0f) rise + 1f else rise) * height
             val x = (p.x + 0.02f * sin(t * 0.5f + p.seed * 6f)) * width
-            val radius = dp(1.5f + 3f * p.seed)
-            val alpha = (60 + 70 * (0.5f + 0.5f * sin(t * 1.3f + p.seed * 20f))).toInt()
+            val twinkle = 0.5f + 0.5f * sin(t * 1.3f + p.seed * 20f)
 
-            if (index % 4 == 0) {
-                val big = radius * 2f
-                val small = radius * 0.45f
+            if (index % 3 == 0) {
+                val big = dp(6f + 5f * p.seed) * (0.85f + 0.15f * twinkle)
+                val small = big * 0.2f
                 path.rewind()
                 path.moveTo(x, y - big)
                 path.quadTo(x + small, y - small, x + big, y)
@@ -219,20 +212,27 @@ class DsSkinBackground(context: Context) {
                 path.quadTo(x - small, y + small, x - big, y)
                 path.quadTo(x - small, y - small, x, y - big)
                 path.close()
-                paint.color = withAlpha(colors.sparkle, alpha + 60)
+                paint.color = withAlpha(colors.sparkle, (130 + 100 * twinkle).toInt())
                 canvas.drawPath(path, paint)
             } else {
-                paint.color = withAlpha(colors.glow, alpha)
-                canvas.drawCircle(x, y, radius * 0.7f, paint)
+                paint.color = withAlpha(colors.glass, (80 + 90 * twinkle).toInt())
+                canvas.drawCircle(x, y, dp(1.5f + 2.5f * p.seed), paint)
             }
         }
     }
 }
 
-/** Dibuja los controles con aspecto de cristal liquido. */
-class DsSkinDrawable(context: Context, private val kind: Kind, private val flush: Boolean = false) : Drawable() {
+/** Dibuja los controles: cristal suave con borde claro. */
+class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
 
-    enum class Kind { DPAD, BUTTONS, L, R, SELECT, START, PAUSE, CHIP }
+    enum class Kind { DPAD, BUTTONS, L, R, SELECT, START, PAUSE, LID, TOUCH, MIC, FAST_FORWARD }
+
+    /** Estado de los botones que se encienden y apagan. */
+    var active = kind != Kind.FAST_FORWARD
+        set(value) {
+            field = value
+            invalidateSelf()
+        }
 
     private val colors = SkinColors(context)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -247,15 +247,15 @@ class DsSkinDrawable(context: Context, private val kind: Kind, private val flush
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
+        val unit = min(w, h)
         when (kind) {
-            Kind.DPAD -> drawDpad(canvas, min(w, h))
-            Kind.BUTTONS -> drawButtons(canvas, min(w, h))
+            Kind.DPAD -> drawDpad(canvas, unit)
+            Kind.BUTTONS -> drawButtons(canvas, unit)
             Kind.L -> drawShoulder(canvas, w, h, "L")
             Kind.R -> drawShoulder(canvas, w, h, "R")
-            Kind.SELECT -> drawSmall(canvas, w, h, "SELECT")
-            Kind.START -> drawSmall(canvas, w, h, "START")
-            Kind.PAUSE -> drawPause(canvas, w, h)
-            Kind.CHIP -> drawOrb(canvas, w / 2f, h / 2f, min(w, h) * 0.46f)
+            Kind.SELECT -> drawTextCircle(canvas, w, h, "SELECT")
+            Kind.START -> drawTextCircle(canvas, w, h, "START")
+            else -> drawIconCircle(canvas, w, h)
         }
         canvas.restore()
         if (layer != -1) canvas.restoreToCount(layer)
@@ -274,142 +274,123 @@ class DsSkinDrawable(context: Context, private val kind: Kind, private val flush
         paint.color = color
     }
 
-    private fun text(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int) {
-        fill(color)
+    private fun text(canvas: Canvas, value: String, x: Float, y: Float, size: Float) {
+        fill(colors.label)
         paint.textSize = size
         canvas.drawText(value, x, y - (paint.ascent() + paint.descent()) / 2f, paint)
     }
 
-    /** Una forma de cristal: halo, relleno degradado, doble borde y reflejo. */
-    private fun glass(canvas: Canvas, path: Path, unit: Float) {
-        val area = RectF()
-        path.computeBounds(area, true)
-
-        stroke(withAlpha(colors.glow, 40), unit * 0.14f)
+    private fun glass(canvas: Canvas, path: Path, border: Float) {
+        fill(withAlpha(colors.glass, 80))
         canvas.drawPath(path, paint)
 
-        fill(Color.BLACK)
-        paint.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
-            intArrayOf(Color.argb(150, 225, 240, 255), Color.argb(70, 160, 195, 240), Color.argb(110, 185, 205, 255)), null, Shader.TileMode.CLAMP)
-        canvas.drawPath(path, paint)
-
-        stroke(Color.BLACK, unit * 0.045f)
-        paint.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
-            intArrayOf(Color.argb(240, 255, 255, 255), withAlpha(colors.glow, 90), Color.argb(200, 255, 255, 255)), null, Shader.TileMode.CLAMP)
-        canvas.drawPath(path, paint)
-        paint.shader = null
-
-        // Segundo borde, mas pequeno, que simula el grosor del cristal
+        // Brillo que nace en el borde, como el de un cristal
         canvas.save()
-        canvas.scale(1f - unit * 0.22f / area.width(), 1f - unit * 0.22f / area.height(), area.centerX(), area.centerY())
-        stroke(Color.argb(75, 255, 255, 255), unit * 0.025f)
+        canvas.clipPath(path)
+        stroke(withAlpha(colors.glass, 55), border * 5f)
         canvas.drawPath(path, paint)
         canvas.restore()
+
+        stroke(withAlpha(colors.glass, 210), border)
+        canvas.drawPath(path, paint)
     }
+
+    private fun circle(x: Float, y: Float, radius: Float) = Path().apply { addCircle(x, y, radius, Path.Direction.CW) }
 
     private fun roundPath(rect: RectF, radius: Float) = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
     private fun drawDpad(canvas: Canvas, size: Float) {
-        val start = size * 0.32f
-        val end = size * 0.68f
-        val edge = size * 0.04f
-        val radius = size * 0.09f
+        val start = size * 0.325f
+        val end = size * 0.675f
+        val edge = size * 0.02f
+        val radius = size * 0.05f
         val cross = Path()
         cross.op(roundPath(RectF(start, edge, end, size - edge), radius), roundPath(RectF(edge, start, size - edge, end), radius), Path.Op.UNION)
-        glass(canvas, cross, size * 0.36f)
+        glass(canvas, cross, size * 0.012f)
 
+        stroke(colors.label, size * 0.065f)
+        paint.strokeCap = Paint.Cap.ROUND
         val center = size / 2f
-        fill(Color.argb(60, 10, 30, 70))
-        canvas.drawCircle(center, center, size * 0.095f, paint)
-        stroke(Color.argb(120, 255, 255, 255), size * 0.008f)
-        canvas.drawCircle(center, center, size * 0.095f, paint)
-
-        fun bar(x1: Float, y1: Float, x2: Float, y2: Float) {
-            stroke(withAlpha(colors.glow, 70), size * 0.075f)
-            paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawLine(size * x1, size * y1, size * x2, size * y2, paint)
-            stroke(Color.argb(255, 205, 245, 255), size * 0.03f)
-            canvas.drawLine(size * x1, size * y1, size * x2, size * y2, paint)
-            paint.strokeCap = Paint.Cap.BUTT
-        }
-        bar(0.5f, 0.11f, 0.5f, 0.24f)
-        bar(0.5f, 0.76f, 0.5f, 0.89f)
-        bar(0.11f, 0.5f, 0.24f, 0.5f)
-        bar(0.76f, 0.5f, 0.89f, 0.5f)
+        canvas.drawLine(center, size * 0.12f, center, size * 0.25f, paint)
+        canvas.drawLine(center, size * 0.75f, center, size * 0.88f, paint)
+        canvas.drawLine(size * 0.12f, center, size * 0.25f, center, paint)
+        canvas.drawLine(size * 0.75f, center, size * 0.88f, center, paint)
+        paint.strokeCap = Paint.Cap.BUTT
     }
 
     private fun drawButtons(canvas: Canvas, size: Float) {
-        fun button(x: Float, y: Float, color: Int, light: Int, label: String) {
-            val cx = size * x
-            val cy = size * y
-            val radius = size * 0.17f
-
-            fill(Color.BLACK)
-            paint.shader = RadialGradient(cx, cy, radius * 1.3f, intArrayOf(withAlpha(color, 140), withAlpha(color, 0)), floatArrayOf(0.7f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, radius * 1.3f, paint)
-
-            // Aro de cristal
-            fill(Color.argb(70, 220, 235, 255))
-            canvas.drawCircle(cx, cy, radius, paint)
-            stroke(Color.argb(190, 255, 255, 255), size * 0.008f)
-            canvas.drawCircle(cx, cy, radius, paint)
-
-            // Gema de color
-            val gem = radius * 0.84f
-            fill(Color.BLACK)
-            paint.shader = RadialGradient(cx, cy + gem * 0.55f, gem * 1.7f, intArrayOf(light, color, darker(color)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, gem, paint)
-
-            // Reflejo superior
-            fill(Color.BLACK)
-            paint.shader = LinearGradient(cx, cy - gem, cx, cy, Color.argb(190, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
-            canvas.drawOval(RectF(cx - gem * 0.68f, cy - gem * 0.92f, cx + gem * 0.68f, cy - gem * 0.1f), paint)
-
-            text(canvas, label, cx, cy, radius * 1.05f, Color.argb(245, 240, 250, 255))
+        val radius = size * 0.168f
+        listOf(
+            Triple(0.5f, 0.18f, "X"),
+            Triple(0.18f, 0.5f, "Y"),
+            Triple(0.82f, 0.5f, "A"),
+            Triple(0.5f, 0.82f, "B"),
+        ).forEach { (x, y, label) ->
+            glass(canvas, circle(size * x, size * y, radius), size * 0.012f)
+            text(canvas, label, size * x, size * y, radius * 1.05f)
         }
-
-        button(0.5f, 0.18f, Color.rgb(40, 105, 225), Color.rgb(125, 190, 255), "X")
-        button(0.18f, 0.5f, Color.rgb(20, 140, 130), Color.rgb(110, 235, 205), "Y")
-        button(0.82f, 0.5f, Color.rgb(200, 50, 85), Color.rgb(255, 140, 160), "A")
-        button(0.5f, 0.82f, Color.rgb(195, 130, 40), Color.rgb(255, 215, 120), "B")
     }
-
-    private fun darker(color: Int) = Color.argb(255, Color.red(color) / 2, Color.green(color) / 2, Color.blue(color) / 2)
 
     private fun drawShoulder(canvas: Canvas, w: Float, h: Float, label: String) {
-        val height = min(h, w * 0.6f)
-        val inset = height * 0.08f
-        val rect = RectF(inset, (h - height) / 2f + inset, w - inset, (h + height) / 2f - inset)
-        // Pegados al borde de la pantalla: solo se redondea el lado de dentro
-        if (flush && kind == Kind.L) rect.left = -height
-        if (flush && kind == Kind.R) rect.right = w + height
-        glass(canvas, roundPath(rect, rect.height() / 2f), height * 0.8f)
-        text(canvas, label, w / 2f, h / 2f, height * 0.48f, Color.WHITE)
+        val height = min(h * 0.82f, w * 0.5f)
+        val inset = height * 0.04f
+        val rect = RectF(inset, (h - height) / 2f, w - inset, (h + height) / 2f)
+        glass(canvas, roundPath(rect, height / 2f), height * 0.05f)
+        text(canvas, label, w / 2f, h / 2f, height * 0.62f)
     }
 
-    private fun drawOrb(canvas: Canvas, x: Float, y: Float, radius: Float) {
-        glass(canvas, Path().apply { addCircle(x, y, radius, Path.Direction.CW) }, radius)
-        fill(Color.argb(120, 255, 255, 255))
-        canvas.drawOval(RectF(x - radius * 0.5f, y - radius * 0.72f, x + radius * 0.1f, y - radius * 0.34f), paint)
+    private fun drawTextCircle(canvas: Canvas, w: Float, h: Float, label: String) {
+        val radius = min(w, h) * 0.47f
+        glass(canvas, circle(w / 2f, h / 2f, radius), radius * 0.07f)
+        text(canvas, label, w / 2f, h / 2f, radius * 0.46f)
     }
 
-    private fun drawSmall(canvas: Canvas, w: Float, h: Float, label: String) {
-        val unit = min(w, h)
-        text(canvas, label, w / 2f, h * 0.2f, unit * 0.24f, Color.argb(235, 225, 240, 255))
-        drawOrb(canvas, w / 2f, h * 0.67f, unit * 0.22f)
-    }
+    private fun drawIconCircle(canvas: Canvas, w: Float, h: Float) {
+        val radius = min(w, h) * 0.45f
+        val cx = w / 2f
+        val cy = h / 2f
+        val highlighted = kind == Kind.FAST_FORWARD && active
+        glass(canvas, circle(cx, cy, radius), radius * 0.08f)
+        if (highlighted) {
+            fill(colors.label)
+            canvas.drawCircle(cx, cy, radius * 0.86f, paint)
+        }
 
-    private fun drawPause(canvas: Canvas, w: Float, h: Float) {
-        val unit = min(w, h)
-        listOf(-0.2f, 0.2f).forEach { offset ->
-            val x = w / 2f + unit * offset
-            stroke(withAlpha(colors.glow, 80), unit * 0.28f)
+        val iconSize = radius * 1.2f
+        val color = if (highlighted) colors.backgroundTop else colors.label
+        when (kind) {
+            Kind.LID -> {
+                // Consola abriendose y cerrandose
+                stroke(color, iconSize * 0.09f)
+                val half = iconSize * 0.36f
+                canvas.drawRoundRect(RectF(cx - half, cy - iconSize * 0.42f, cx + half, cy - iconSize * 0.04f), iconSize * 0.07f, iconSize * 0.07f, paint)
+                canvas.drawRoundRect(RectF(cx - half, cy + iconSize * 0.08f, cx + half, cy + iconSize * 0.42f), iconSize * 0.07f, iconSize * 0.07f, paint)
+            }
+            Kind.PAUSE -> drawIcon(canvas, "M6,19h4V5H6v14zM14,5v14h4V5h-4z", cx, cy, iconSize, color)
+            Kind.TOUCH -> drawIcon(canvas, TOUCH_ICON, cx, cy, iconSize, color)
+            Kind.MIC -> drawIcon(canvas, MIC_ICON, cx, cy, iconSize, color)
+            else -> drawIcon(canvas, "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z", cx, cy, iconSize, color)
+        }
+
+        // Raya diagonal cuando esta apagado
+        if (!active && (kind == Kind.TOUCH || kind == Kind.MIC)) {
+            stroke(colors.label, radius * 0.13f)
             paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawLine(x, h * 0.3f, x, h * 0.75f, paint)
-            stroke(Color.argb(255, 205, 245, 255), unit * 0.15f)
-            canvas.drawLine(x, h * 0.3f, x, h * 0.75f, paint)
+            canvas.drawLine(cx - radius * 0.5f, cy - radius * 0.5f, cx + radius * 0.5f, cy + radius * 0.5f, paint)
             paint.strokeCap = Paint.Cap.BUTT
         }
+    }
+
+    /** Dibuja un icono definido en un lienzo de 24 x 24. */
+    private fun drawIcon(canvas: Canvas, data: String, cx: Float, cy: Float, size: Float, color: Int) {
+        val icon = PathParser.createPathFromPathData(data)
+        val matrix = Matrix().apply {
+            setScale(size / 24f, size / 24f)
+            postTranslate(cx - size / 2f, cy - size / 2f)
+        }
+        icon.transform(matrix)
+        fill(color)
+        canvas.drawPath(icon, paint)
     }
 
     override fun setAlpha(alpha: Int) {
@@ -424,4 +405,9 @@ class DsSkinDrawable(context: Context, private val kind: Kind, private val flush
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        const val MIC_ICON = "M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72H17.3z"
+        const val TOUCH_ICON = "M9,11.24V7.5C9,6.12 10.12,5 11.5,5S14,6.12 14,7.5v3.74c1.21,-0.81 2,-2.18 2,-3.74C16,5.01 13.99,3 11.5,3S7,5.01 7,7.5c0,1.56 0.79,2.93 2,3.74zM18.84,15.87l-4.54,-2.26c-0.17,-0.07 -0.35,-0.11 -0.54,-0.11H13v-6C13,6.67 12.33,6 11.5,6S10,6.67 10,7.5v10.74l-3.43,-0.72c-0.08,-0.01 -0.15,-0.03 -0.24,-0.03c-0.31,0 -0.59,0.13 -0.79,0.33l-0.79,0.8l4.94,4.94C9.96,23.83 10.34,24 10.75,24h6.79c0.75,0 1.33,-0.55 1.44,-1.28l0.75,-5.27c0.01,-0.07 0.02,-0.14 0.02,-0.2c0,-0.62 -0.38,-1.16 -0.91,-1.38z"
+    }
 }

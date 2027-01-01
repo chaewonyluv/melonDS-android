@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.emulator
 
 import android.graphics.Canvas
 import android.graphics.Rect
-import android.view.ViewGroup
 import android.widget.ImageView
 import android.content.Context
 import android.util.AttributeSet
@@ -63,26 +62,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         ).map { Rect(it.left, it.top, it.right, it.bottom) }
         if (screens.isEmpty()) return
 
-        val select = getLayoutComponentView(LayoutComponent.BUTTON_SELECT)?.view
-        val start = getLayoutComponentView(LayoutComponent.BUTTON_START)?.view
-        // La bandeja de cristal solo se dibuja si Select y Start estan juntos en la parte de abajo
-        val tray = if (select != null && start != null && select.isVisible && start.isVisible &&
-            select.top == start.top && start.left - select.right < select.width && height - select.bottom < select.height * 2
-        ) {
-            Rect(select.left, select.top, start.right, start.bottom)
-        } else {
-            null
-        }
-
-        skinBackground.draw(canvas, width, height, screens, tray)
+        skinBackground.draw(canvas, width, height, screens)
         // Unos 30 cuadros por segundo bastan para las particulas y no frenan al emulador
         postInvalidateDelayed(33)
     }
 
     private fun applySkin() {
-        // Si L esta pegado al borde, L y R se dibujan saliendo de los lados
-        val flush = (getLayoutComponentView(LayoutComponent.BUTTON_L)?.view?.layoutParams as? ViewGroup.MarginLayoutParams)?.leftMargin == 0
-
         listOf(
             LayoutComponent.DPAD to DsSkinDrawable.Kind.DPAD,
             LayoutComponent.BUTTONS to DsSkinDrawable.Kind.BUTTONS,
@@ -91,22 +76,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             LayoutComponent.BUTTON_SELECT to DsSkinDrawable.Kind.SELECT,
             LayoutComponent.BUTTON_START to DsSkinDrawable.Kind.START,
             LayoutComponent.BUTTON_PAUSE to DsSkinDrawable.Kind.PAUSE,
+            LayoutComponent.BUTTON_HINGE to DsSkinDrawable.Kind.LID,
+            LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT to DsSkinDrawable.Kind.TOUCH,
+            LayoutComponent.BUTTON_MICROPHONE_TOGGLE to DsSkinDrawable.Kind.MIC,
+            LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE to DsSkinDrawable.Kind.FAST_FORWARD,
         ).forEach { (component, kind) ->
-            (getLayoutComponentView(component)?.view as? ImageView)?.setImageDrawable(DsSkinDrawable(context, kind, flush))
-        }
-
-        // Los botones de funciones conservan su icono, ahora sobre una burbuja de cristal
-        val padding = (7 * resources.displayMetrics.density).toInt()
-        listOf(
-            LayoutComponent.BUTTON_HINGE,
-            LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT,
-            LayoutComponent.BUTTON_MICROPHONE_TOGGLE,
-            LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE,
-        ).forEach { component ->
-            getLayoutComponentView(component)?.view?.let {
-                it.background = DsSkinDrawable(context, DsSkinDrawable.Kind.CHIP)
-                it.setPadding(padding, padding, padding, padding)
-            }
+            (getLayoutComponentView(component)?.view as? ImageView)?.setImageDrawable(DsSkinDrawable(context, kind))
         }
     }
 
@@ -142,7 +117,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     fun setLayoutComponentToggleState(layoutComponent: LayoutComponent, isEnabled: Boolean) {
         val toggleableImageView = getLayoutComponentView(layoutComponent)?.view as? ToggleableImageView ?: return
-        toggleableImageView.setToggleState(isEnabled)
+        val skin = toggleableImageView.drawable as? DsSkinDrawable
+        if (skin != null) {
+            skin.active = isEnabled
+        } else {
+            toggleableImageView.setToggleState(isEnabled)
+        }
     }
 
     fun instantiateLayout(runtimeLayout: RuntimeInputLayoutConfiguration, layoutTarget: LayoutTarget) {

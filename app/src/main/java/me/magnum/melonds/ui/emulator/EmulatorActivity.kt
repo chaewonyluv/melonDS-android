@@ -19,7 +19,6 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +38,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.recyclerview.widget.DividerItemDecoration
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.squareup.picasso.Picasso
@@ -98,7 +94,6 @@ import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
-import me.magnum.melonds.ui.emulator.rom.SaveStateAdapter
 import me.magnum.melonds.ui.emulator.ui.AchievementListDialog
 import me.magnum.melonds.ui.emulator.ui.AchievementUpdatesUi
 import me.magnum.melonds.ui.emulator.ui.PendingSubmissionsDialog
@@ -700,23 +695,18 @@ class EmulatorActivity : AppCompatActivity() {
             viewModel.pauseEmulator(false)
 
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-            AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.title_emulator_running))
-                    .setMessage(getString(R.string.message_stop_emulation))
-                    .setPositiveButton(R.string.ok) { _, _ ->
-                        setIntent(intent)
-                        viewModel.relaunchWithNewArgs(launchArgs)
-                    }
-                    .setNegativeButton(R.string.no) { dialog, _ ->
-                        dialog.cancel()
-                    }
-                    .setOnDismissListener {
-                        activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-                    }
-                    .setOnCancelListener {
-                        viewModel.resumeEmulator()
-                    }
-                    .show()
+            showMaterialMessage(
+                title = getString(R.string.title_emulator_running),
+                message = getString(R.string.message_stop_emulation),
+                confirmText = getString(R.string.ok),
+                dismissText = getString(R.string.no),
+                onConfirm = {
+                    setIntent(intent)
+                    viewModel.relaunchWithNewArgs(launchArgs)
+                },
+                onDismiss = { activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG) },
+                onCancel = { viewModel.resumeEmulator() },
+            )
         }
     }
 
@@ -859,24 +849,13 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showPauseMenu(pauseMenu: PauseMenu) {
-        val options = Array(pauseMenu.options.size) {
-            getString(pauseMenu.options[it].textResource)
-        }
-
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        AlertDialog.Builder(this)
-                .setTitle(R.string.pause)
-                .setItems(options) { _, which ->
-                    val selectedOption = pauseMenu.options[which]
-                    viewModel.onPauseMenuOptionSelected(selectedOption)
-                }
-                .setOnDismissListener {
-                    activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-                }
-                .setOnCancelListener {
-                    viewModel.resumeEmulator()
-                }
-                .show()
+        showMaterialPauseMenu(
+            options = pauseMenu.options,
+            onSelected = { viewModel.onPauseMenuOptionSelected(it) },
+            onDismiss = { activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU) },
+            onCancel = { viewModel.resumeEmulator() },
+        )
     }
 
     private fun disableScreenTimeOut() {
@@ -902,90 +881,51 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showSaveStateSlotsDialog(slots: List<SaveStateSlot>, onSlotPicked: (SaveStateSlot) -> Unit) {
-        val dateFormatter = SimpleDateFormat("EEE, dd MMM yyyy", ConfigurationCompat.getLocales(resources.configuration)[0])
-        val timeFormatter = SimpleDateFormat("kk:mm:ss", ConfigurationCompat.getLocales(resources.configuration)[0])
-        var dialog: AlertDialog? = null
-        var adapter: SaveStateAdapter? = null
-
-        adapter = SaveStateAdapter(
-            slots = slots,
-            picasso = picasso,
-            dateFormat = dateFormatter,
-            timeFormat = timeFormatter,
-            onSlotSelected = {
-                dialog?.dismiss()
-                onSlotPicked(it)
-            },
-            onDeletedSlot = {
-                viewModel.deleteSaveStateSlot(it)?.let { newSlots ->
-                    adapter?.updateSaveStateSlots(newSlots)
-                }
-            },
-        )
-
-        val recyclerView = RecyclerView(this).apply {
-            val layoutManager = LinearLayoutManager(this@EmulatorActivity)
-            this.layoutManager = layoutManager
-            addItemDecoration(DividerItemDecoration(context, layoutManager.orientation))
-            this.adapter = adapter
-            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        }
+        val locale = ConfigurationCompat.getLocales(resources.configuration)[0]
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG)
-
-        dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.save_slot))
-            .setView(recyclerView)
-            .setNegativeButton(R.string.cancel) { _dialog, _ ->
-                _dialog.cancel()
-            }
-            .setOnDismissListener {
-                activeOverlays.removeActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG)
-            }
-            .setOnCancelListener {
-                viewModel.resumeEmulator()
-            }
-            .show()
+        showMaterialSaveStates(
+            slots = slots,
+            dateFormat = SimpleDateFormat("EEE, dd MMM yyyy", locale),
+            timeFormat = SimpleDateFormat("kk:mm:ss", locale),
+            onSelected = onSlotPicked,
+            onDelete = { viewModel.deleteSaveStateSlot(it) },
+            onDismiss = { activeOverlays.removeActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG) },
+            onCancel = { viewModel.resumeEmulator() },
+        )
     }
 
     private fun showRomLoadErrorDialog() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.ROM_LOAD_ERROR_DIALOG)
-        AlertDialog.Builder(this)
-            .setCancelable(false)
-            .setTitle(R.string.error_load_rom)
-            .setMessage(R.string.error_load_rom_message)
-            .setPositiveButton(R.string.ok) { dialog, _ ->
-                dialog.dismiss()
-                finish()
-            }
-            .show()
+        showMaterialMessage(
+            title = getString(R.string.error_load_rom),
+            message = getString(R.string.error_load_rom_message),
+            confirmText = getString(R.string.ok),
+            cancelable = false,
+            onConfirm = { finish() },
+        )
     }
 
     private fun showRomNotFoundDialog(romPath: String) {
         activeOverlays.addActiveOverlay(EmulatorOverlay.ROM_NOT_FOUND_DIALOG)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.error_rom_not_found)
-            .setMessage(getString(R.string.error_rom_not_found_info, romPath))
-            .setPositiveButton(R.string.ok) { _, _ ->
-                finish()
-            }
-            .setOnDismissListener {
-                finish()
-            }
-            .show()
+        showMaterialMessage(
+            title = getString(R.string.error_rom_not_found),
+            message = getString(R.string.error_rom_not_found_info, romPath),
+            confirmText = getString(R.string.ok),
+            onConfirm = { finish() },
+            onDismiss = { finish() },
+        )
     }
 
     private fun showFirmwareLoadErrorDialog(error: EmulatorState.FirmwareLoadError) {
         activeOverlays.addActiveOverlay(EmulatorOverlay.FIRMWARE_LOAD_ERROR_DIALOG)
-        AlertDialog.Builder(this)
-            .setCancelable(false)
-            .setTitle(R.string.error_load_firmware)
-            .setMessage(resources.getString(R.string.error_load_firmware_message, error.reason.toString()))
-            .setPositiveButton(R.string.ok) { dialog, _ ->
-                dialog.dismiss()
-                finish()
-            }
-            .show()
+        showMaterialMessage(
+            title = getString(R.string.error_load_firmware),
+            message = resources.getString(R.string.error_load_firmware_message, error.reason.toString()),
+            confirmText = getString(R.string.ok),
+            cancelable = false,
+            onConfirm = { finish() },
+        )
     }
 
     private fun showRewindWindow(rewindWindow: RewindWindow, windowPosition: RewindWindowPosition) {
