@@ -1,5 +1,8 @@
 package me.magnum.melonds.ui.romdetails.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Button
+import me.magnum.melonds.ui.common.melonButtonColors
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,7 +25,6 @@ import androidx.compose.material.Icon
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +59,6 @@ import me.magnum.melonds.domain.model.retroachievements.RARuntimeUserAchievement
 import me.magnum.melonds.domain.model.retroachievements.RAUserAchievement
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.achievements.ui.model.AchievementUiModel
-import me.magnum.melonds.ui.common.melonTextButtonColors
 import me.magnum.melonds.ui.romdetails.ui.preview.mockRAAchievementPreview
 import me.magnum.melonds.ui.theme.MelonTheme
 
@@ -85,8 +86,11 @@ fun RomAchievementUi(
             .focusProperties {
                 end = if (expanded) linkFocusRequester else FocusRequester.Default
             }
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(romCardColor())
             .clickable { expanded = !expanded }
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(14.dp)
             .animateContentSize()
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -104,7 +108,7 @@ fun RomAchievementUi(
                 )
             } else {
                 AsyncImage(
-                    modifier = Modifier.size(badgeSize),
+                    modifier = Modifier.size(badgeSize).clip(RoundedCornerShape(16.dp)),
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(image.toString())
                         .crossfade(true)
@@ -113,7 +117,7 @@ fun RomAchievementUi(
                 )
             }
 
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 val nameMaxLines = if (expanded) Int.MAX_VALUE else 1
@@ -222,14 +226,15 @@ fun RomAchievementUi(
                 )
             }
 
-            TextButton(
+            Button(
+                shape = CircleShape,
                 modifier = Modifier.align(Alignment.End)
                     .focusRequester(linkFocusRequester)
                     .focusProperties {
                         start = bodyFocusRequester
                     },
                 onClick = onViewAchievement,
-                colors = melonTextButtonColors(),
+                colors = melonButtonColors(),
             ) {
                 Icon(
                     modifier = Modifier.size(18.dp),

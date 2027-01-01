@@ -1,5 +1,19 @@
 package me.magnum.melonds.ui.romdetails.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +32,6 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.Button
 import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.Divider
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -111,30 +124,13 @@ private fun LoggedOut(
         mutableStateOf(false)
     }
 
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_login_description),
-                textAlign = TextAlign.Center,
-            )
-
-            Button(
-                onClick = { showLoginPopup = true },
-                colors = melonButtonColors(),
-            ) {
-                Text(
-                    text = stringResource(id = R.string.login_with_retro_achievements).uppercase(),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    MessageCard(
+        modifier = modifier,
+        icon = Icons.Rounded.EmojiEvents,
+        message = stringResource(id = R.string.retro_achievements_login_description),
+        buttonText = stringResource(id = R.string.login_with_retro_achievements),
+        onClick = { showLoginPopup = true },
+    )
 
     if (showLoginPopup) {
         RetroAchievementsLoginDialog(
@@ -160,15 +156,61 @@ private fun Loading(modifier: Modifier) {
 
 @Composable
 private fun NoAchievements(modifier: Modifier) {
+    MessageCard(
+        modifier = modifier,
+        icon = Icons.Rounded.EmojiEvents,
+        message = stringResource(id = R.string.retro_achievements_no_achievements),
+    )
+}
+
+/** Tarjeta Material You con un icono, un texto y un boton grande opcional. */
+@Composable
+private fun MessageCard(
+    modifier: Modifier,
+    icon: ImageVector,
+    message: String,
+    buttonText: String? = null,
+    onClick: () -> Unit = {},
+) {
     Box(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            modifier = Modifier.focusable(),
-            text = stringResource(id = R.string.retro_achievements_no_achievements),
-            textAlign = TextAlign.Center,
-        )
+        Column(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(36.dp))
+                .background(romCardColor())
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier.size(72.dp).background(Color(0xFFFFB683), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = Color(0xFF753403))
+            }
+            Text(
+                modifier = Modifier.focusable(),
+                text = message,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.body1,
+                color = MaterialTheme.colors.onSurface,
+            )
+            if (buttonText != null) {
+                Button(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    shape = CircleShape,
+                    onClick = onClick,
+                    colors = melonButtonColors(),
+                ) {
+                    Text(text = buttonText, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
@@ -227,10 +269,14 @@ private fun Ready(
 
         item(contentType = HEADER_ITEM_TYPE) {
             Header(
-                modifier = Modifier.fillMaxWidth().focusable(),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(romCardColor())
+                    .focusable(),
                 achievementsSummary = selectedSet.setSummary,
             )
-            Divider(Modifier.fillMaxWidth())
         }
 
         items(
@@ -252,8 +298,8 @@ private fun Header(
     achievementsSummary: RomAchievementsSummary,
 ) {
     Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = buildAnnotatedString {
@@ -303,7 +349,7 @@ private fun Header(
         LinearProgressIndicator(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(14.dp)
                 .clip(RoundedCornerShape(50)),
             progress = achievementsSummary.completedAchievements / achievementsSummary.totalAchievements.toFloat(),
             color = MaterialTheme.colors.secondary,
@@ -320,27 +366,13 @@ private fun LoginError(
         mutableStateOf(false)
     }
 
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_login_error),
-                textAlign = TextAlign.Center,
-            )
-
-            Button(
-                onClick = { showLoginPopup = true },
-                colors = melonButtonColors(),
-            ) {
-                Text(text = stringResource(id = R.string.login_with_retro_achievements).uppercase())
-            }
-        }
-    }
+    MessageCard(
+        modifier = modifier,
+        icon = Icons.Rounded.Lock,
+        message = stringResource(id = R.string.retro_achievements_login_error),
+        buttonText = stringResource(id = R.string.login_with_retro_achievements),
+        onClick = { showLoginPopup = true },
+    )
 
     if (showLoginPopup) {
         RetroAchievementsLoginDialog(
@@ -359,27 +391,13 @@ private fun LoadError(
     modifier: Modifier,
     onRetry: () -> Unit,
 ) {
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_load_error),
-                textAlign = TextAlign.Center,
-            )
-
-            Button(
-                onClick = onRetry,
-                colors = melonButtonColors(),
-            ) {
-                Text(text = stringResource(id = R.string.retry).uppercase())
-            }
-        }
-    }
+    MessageCard(
+        modifier = modifier,
+        icon = Icons.Rounded.CloudOff,
+        message = stringResource(id = R.string.retro_achievements_load_error),
+        buttonText = stringResource(id = R.string.retry),
+        onClick = onRetry,
+    )
 }
 
 @MelonPreviewSet
