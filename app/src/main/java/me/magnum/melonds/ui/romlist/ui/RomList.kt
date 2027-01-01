@@ -3,7 +3,12 @@ package me.magnum.melonds.ui.romlist.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -279,17 +284,29 @@ internal fun RomCarousel(
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         // Debajo del juego elegido se reserva espacio para la capsula de ajustes
-        val selectedTile = (maxHeight - 52.dp).coerceIn(110.dp, 260.dp)
+        val selectedTile = (maxHeight - 56.dp).coerceIn(110.dp, 260.dp)
         val largeTile = selectedTile * 0.88f
         val smallTile = (maxHeight - 28.dp).coerceIn(44.dp, 68.dp)
         val density = LocalDensity.current
 
-        // Centra el juego elegido
+        // Si se desliza con el dedo, se suelta el juego elegido
+        val dragged by listState.interactionSource.collectIsDraggedAsState()
+        LaunchedEffect(dragged) {
+            if (dragged) selected = null
+        }
+
+        // Centra el juego elegido con un movimiento continuo
         LaunchedEffect(selected) {
             val index = roms.indexOfFirst { it.uri.toString() == selected }
             if (index >= 0) {
-                val offset = with(density) { ((selectedTile - largeTile) / 2).roundToPx() }
-                listState.animateScrollToItem(index, offset)
+                val layout = listState.layoutInfo
+                val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+                if (item != null) {
+                    val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+                    listState.animateScrollBy(item.offset + item.size / 2f - center, tween(380, easing = FastOutSlowInEasing))
+                } else {
+                    listState.animateScrollToItem(index)
+                }
             }
         }
         // Margen que permite dejar cualquier juego justo en el centro
@@ -311,17 +328,17 @@ internal fun RomCarousel(
                     romIcon = retrieveTitleIcon(rom)
                 }
                 val isSelected = !compact && selected == rom.uri.toString()
-                val restingTile by animateDpAsState(
-                    targetValue = if (isSelected) selectedTile else largeTile,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 300f),
-                    label = "tamano",
+                // El juego elegido solo se amplia al dibujarlo: los huecos no cambian de tamano y nada salta
+                val zoom by animateFloatAsState(
+                    targetValue = if (isSelected) selectedTile / largeTile else 1f,
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    label = "ampliacion",
                 )
-                val tile = lerp(restingTile, smallTile, progress)
+                val tile = lerp(largeTile, smallTile, progress)
                 val name = rom.config.customName ?: rom.name
 
                 Column(
                     modifier = Modifier
-                        .animateItem()
                         .width(tile + lerp(0.dp, 12.dp, progress))
                         .graphicsLayer {
                             // Efecto carrusel: los juegos se encogen y atenuan al alejarse del centro
@@ -337,11 +354,16 @@ internal fun RomCarousel(
                             }
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(lerp(18.dp, 6.dp, progress)),
                 ) {
                     Box(
                         Modifier
                             .size(tile)
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                transformOrigin = TransformOrigin.Center
+                            }
                             .clip(RoundedCornerShape(lerp(36.dp, tile / 2, progress)))
                             .background(color)
                             .clickable {
