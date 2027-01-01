@@ -1,6 +1,11 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.colorResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -151,7 +156,29 @@ fun RomListScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colors.surface)) {
+    // En modo oscuro el menu usa los mismos azules que la skin del juego
+    val skin = dark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val colors = if (skin) {
+        val deep = colorResource(android.R.color.system_accent1_900)
+        MaterialTheme.colors.copy(
+            surface = deep,
+            background = deep,
+            onSurface = colorResource(android.R.color.system_accent1_50),
+            onBackground = colorResource(android.R.color.system_accent1_100),
+        )
+    } else {
+        MaterialTheme.colors
+    }
+    val backdrop = if (skin) {
+        Brush.verticalGradient(
+            listOf(colorResource(android.R.color.system_accent1_900), colorResource(android.R.color.system_accent1_800)),
+        )
+    } else {
+        Brush.verticalGradient(listOf(MaterialTheme.colors.surface, MaterialTheme.colors.surface))
+    }
+
+    MaterialTheme(colors = colors) {
+    Box(Modifier.fillMaxSize().background(backdrop)) {
     ExpressiveBackground()
 
     Scaffold(
@@ -244,15 +271,47 @@ fun RomListScreen(
                             color = MaterialTheme.colors.onSurface,
                         )
                     } else {
-                        RomCarousel(
-                            modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
-                            roms = shown,
-                            compact = isSearchActive,
-                            color = cardColor().copy(alpha = 0.85f),
-                            onRomSelected = onRomSelected,
-                            onConfigClick = onRomConfigClick,
-                            retrieveTitleIcon = retrieveRomIcon,
-                        )
+                        val color = cardColor().copy(alpha = 0.9f)
+                        AnimatedContent(
+                            targetState = isSearchActive,
+                            transitionSpec = {
+                                (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 8 }) togetherWith fadeOut(tween(150))
+                            },
+                            label = "carruselOLista",
+                        ) { searching ->
+                            if (searching) {
+                                // Al buscar, los juegos salen como lista de capsulas en dos columnas
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(2),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    items(items = shown, key = { it.uri.toString() }) { rom ->
+                                        RomCard(
+                                            modifier = Modifier.animateItem(),
+                                            rom = rom,
+                                            color = color,
+                                            grid = false,
+                                            first = false,
+                                            last = false,
+                                            onClick = { onRomSelected(rom) },
+                                            onConfigClick = { onRomConfigClick(rom) },
+                                            retrieveTitleIcon = { retrieveRomIcon(rom) },
+                                        )
+                                    }
+                                }
+                            } else {
+                                RomCarousel(
+                                    modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                                    roms = shown,
+                                    compact = false,
+                                    color = color,
+                                    onRomSelected = onRomSelected,
+                                    onConfigClick = onRomConfigClick,
+                                    retrieveTitleIcon = retrieveRomIcon,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -326,10 +385,9 @@ fun RomListScreen(
         }
     }
     }
+    }
 }
-
-@Composable
-private fun SectionTitle(text: String) {
+(text: String) {
     Text(
         text = text,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -348,9 +406,10 @@ private fun ExpressiveBackground() {
         isSystemInDarkTheme() -> dynamicDarkColorScheme(context)
         else -> dynamicLightColorScheme(context)
     }
-    val primary = scheme?.primary ?: MaterialTheme.colors.secondary
-    val tertiary = scheme?.tertiary ?: primary
-    val secondary = scheme?.secondary ?: primary
+    val skin = scheme != null && isSystemInDarkTheme()
+    val primary = if (skin) colorResource(android.R.color.system_accent1_300) else scheme?.primary ?: MaterialTheme.colors.secondary
+    val tertiary = if (skin) colorResource(android.R.color.system_accent3_200) else scheme?.tertiary ?: primary
+    val secondary = if (skin) colorResource(android.R.color.system_accent1_500) else scheme?.secondary ?: primary
 
     val time = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -443,8 +502,13 @@ private fun ExpressiveBackground() {
 private fun cardColor(): Color {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return MaterialTheme.colors.background
     val context = LocalContext.current
-    return if (isSystemInDarkTheme()) dynamicDarkColorScheme(context).surfaceBright
-    else dynamicLightColorScheme(context).surfaceBright
+    // El mismo cristal azul de los botones de la skin
+    return if (isSystemInDarkTheme()) {
+        colorResource(android.R.color.system_accent1_300).copy(alpha = 0.24f)
+            .compositeOver(colorResource(android.R.color.system_accent1_800))
+    } else {
+        dynamicLightColorScheme(context).surfaceBright
+    }
 }
 
 private class MenuEntry(val text: String, val icon: ImageVector, val onClick: () -> Unit)
