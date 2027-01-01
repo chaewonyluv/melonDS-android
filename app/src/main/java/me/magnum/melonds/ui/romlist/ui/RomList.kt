@@ -202,7 +202,7 @@ internal fun RomCard(
             modifier = modifier
                 .clip(RoundedCornerShape(24.dp))
                 .background(color)
-                .clickable(onClick = onClick)
+                .clickable(interactionSource = null, indication = null, onClick = onClick)
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -227,7 +227,7 @@ internal fun RomCard(
                 .padding(horizontal = 16.dp, vertical = 5.dp)
                 .clip(CircleShape)
                 .background(color)
-                .clickable(onClick = onClick)
+                .clickable(interactionSource = null, indication = null, onClick = onClick)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -366,7 +366,7 @@ internal fun RomCarousel(
                             }
                             .clip(RoundedCornerShape(lerp(36.dp, tile / 2, progress)))
                             .background(color)
-                            .clickable {
+                            .clickable(interactionSource = null, indication = null) {
                                 // Primer toque: elegir. Segundo toque: jugar
                                 if (compact || isSelected) onRomSelected(rom) else selected = rom.uri.toString()
                             },
@@ -424,7 +424,7 @@ internal fun RomCarousel(
                                         .size(width = 72.dp, height = 40.dp)
                                         .clip(CircleShape)
                                         .background(color)
-                                        .clickable { onConfigClick(rom) },
+                                        .clickable(interactionSource = null, indication = null) { onConfigClick(rom) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -489,7 +489,7 @@ internal fun RomStack(
                     .height(height)
                     .maskClip(RoundedCornerShape(32.dp))
                     .background(color)
-                    .clickable { onRomSelected(rom) },
+                    .clickable(interactionSource = null, indication = null) { onRomSelected(rom) },
             ) {
                 Image(
                     modifier = Modifier
