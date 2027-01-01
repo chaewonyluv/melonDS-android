@@ -226,6 +226,77 @@ class DefaultLayoutProvider(
         )
     }
 
+    /**
+     * Disposicion horizontal de la skin: pantalla grande al centro, la tactil arriba a la derecha y los botones de funciones abajo.
+     */
+    private fun buildSkinLandscapeLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
+        fun px(dp: Float) = screenUnitsConverter.dpToPixels(dp).toInt()
+
+        val safeLeft = insets.left
+        val safeTop = insets.top
+        val safeRight = width - insets.right
+        val safeBottom = height - insets.bottom
+        val safeWidth = safeRight - safeLeft
+
+        val large = px(140f)
+        val round = px(46f)
+
+        var mainHeight = safeBottom - safeTop - px(12f) - round - px(16f)
+        var mainWidth = (mainHeight * consoleAspectRatio).toInt()
+        val maxMainWidth = safeWidth - px(176f) * 2
+        if (mainWidth > maxMainWidth) {
+            mainWidth = maxMainWidth
+            mainHeight = (mainWidth / consoleAspectRatio).toInt()
+        }
+        val mainX = safeLeft + (safeWidth - mainWidth) / 2
+        val mainY = safeTop + px(12f)
+        val center = mainX + mainWidth / 2
+
+        // Columnas libres a los lados de la pantalla grande
+        val side = (safeWidth - mainWidth) / 2
+        val leftCenter = safeLeft + side / 2
+        val rightCenter = safeRight - side / 2
+
+        var smallWidth = minOf(side - px(16f), px(200f))
+        var smallHeight = (smallWidth / consoleAspectRatio).toInt()
+        val maxSmallHeight = safeBottom - safeTop - px(240f)
+        if (smallHeight > maxSmallHeight) {
+            smallHeight = maxSmallHeight
+            smallWidth = (smallHeight * consoleAspectRatio).toInt()
+        }
+        val smallX = rightCenter - smallWidth / 2
+        val smallY = safeTop + px(50f)
+
+        val lrWidth = px(72f)
+        val lrHeight = px(40f)
+        val pillWidth = px(68f)
+        val pillHeight = px(34f)
+        val rowY = smallY + smallHeight + px(8f)
+        val padY = safeBottom - large - px(6f)
+        val bottomRowY = safeBottom - round - px(6f)
+
+        fun component(x: Int, y: Int, w: Int, h: Int, type: LayoutComponent) = PositionedLayoutComponent(Rect(x, y, w, h), type)
+
+        return ScreenLayout(
+            listOf(
+                component(mainX, mainY, mainWidth, mainHeight, LayoutComponent.TOP_SCREEN),
+                component(smallX, smallY, smallWidth, smallHeight, LayoutComponent.BOTTOM_SCREEN),
+                component(safeLeft + px(10f), safeTop + px(6f), lrWidth, lrHeight, LayoutComponent.BUTTON_L),
+                component(safeRight - px(10f) - lrWidth, safeTop + px(6f), lrWidth, lrHeight, LayoutComponent.BUTTON_R),
+                component(safeLeft + px(20f) + lrWidth, safeTop + px(6f), lrHeight, lrHeight, LayoutComponent.BUTTON_PAUSE),
+                component(leftCenter - pillWidth / 2, rowY, pillWidth, pillHeight, LayoutComponent.BUTTON_START),
+                component(rightCenter - pillWidth - px(8f), rowY, pillWidth, pillHeight, LayoutComponent.BUTTON_SELECT),
+                component(rightCenter + px(8f), rowY, pillWidth, pillHeight, LayoutComponent.BUTTON_SWAP_SCREENS),
+                component(leftCenter - large / 2, padY, large, large, LayoutComponent.DPAD),
+                component(rightCenter - large / 2, padY, large, large, LayoutComponent.BUTTONS),
+                component(center - px(75f) - round / 2, bottomRowY, round, round, LayoutComponent.BUTTON_HINGE),
+                component(center - px(25f) - round / 2, bottomRowY, round, round, LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
+                component(center + px(25f) - round / 2, bottomRowY, round, round, LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
+                component(center + px(75f) - round / 2, bottomRowY, round, round, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
+            )
+        )
+    }
+
     private fun buildDefaultLandscapeLayout(width: Int, height: Int, insets: Insets, singleScreenComponent: LayoutComponent? = null): ScreenLayout {
         require(singleScreenComponent?.isScreen() != false) { "When specifying a single screen component, it must be a screen component" }
 
@@ -235,6 +306,10 @@ class DefaultLayoutProvider(
         val safeBottom = insets.bottom
         val safeWidth = width - safeLeft - safeRight
         val safeHeight = height - safeTop - safeBottom
+
+        if (singleScreenComponent == null) {
+            return buildSkinLandscapeLayout(width, height, insets)
+        }
 
         val largeButtonsSize = screenUnitsConverter.dpToPixels(140f).toInt()
         val lrButtonsSize = screenUnitsConverter.dpToPixels(50f).toInt()
