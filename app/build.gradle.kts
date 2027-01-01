@@ -58,6 +58,12 @@ android {
         getByName("debug") {
             isDebuggable = false
             applicationIdSuffix = ".dev"
+            // El nucleo del emulador se compila con todas las optimizaciones
+            externalNativeBuild {
+                cmake {
+                    arguments("-DCMAKE_BUILD_TYPE=RelWithDebInfo")
+                }
+            }
         }
     }
 
