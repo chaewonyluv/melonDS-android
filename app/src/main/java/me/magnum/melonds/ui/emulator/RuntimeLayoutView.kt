@@ -1,5 +1,8 @@
 package me.magnum.melonds.ui.emulator
 
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.widget.ImageView
 import android.content.Context
 import android.util.AttributeSet
 import androidx.core.view.isGone
@@ -34,6 +37,48 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var isSoftInputVisible = true
     private var areScreensSwapped = false
     private var connectedControllersState: ConnectedControllersState = ConnectedControllersState.NoControllers
+
+    private var isMainScreenTarget = true
+    private var hasCustomBackground = false
+    private val skinBackground = DsSkinBackground(context)
+
+    init {
+        setWillNotDraw(false)
+    }
+
+    /** Si el usuario eligio su propio fondo, la skin no lo tapa. */
+    fun setHasCustomBackground(value: Boolean) {
+        hasCustomBackground = value
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (currentRuntimeLayout == null || !isMainScreenTarget || hasCustomBackground) return
+
+        val screens = listOfNotNull(
+            getLayoutComponentView(LayoutComponent.TOP_SCREEN)?.view,
+            getLayoutComponentView(LayoutComponent.BOTTOM_SCREEN)?.view,
+        ).map { Rect(it.left, it.top, it.right, it.bottom) }
+        if (screens.isEmpty()) return
+
+        skinBackground.draw(canvas, width, height, screens)
+        // Unos 30 cuadros por segundo bastan para las particulas y no frenan al emulador
+        postInvalidateDelayed(33)
+    }
+
+    private fun applySkin() {
+        listOf(
+            LayoutComponent.DPAD to DsSkinDrawable.Kind.DPAD,
+            LayoutComponent.BUTTONS to DsSkinDrawable.Kind.BUTTONS,
+            LayoutComponent.BUTTON_L to DsSkinDrawable.Kind.L,
+            LayoutComponent.BUTTON_R to DsSkinDrawable.Kind.R,
+            LayoutComponent.BUTTON_SELECT to DsSkinDrawable.Kind.SELECT,
+            LayoutComponent.BUTTON_START to DsSkinDrawable.Kind.START,
+        ).forEach { (component, kind) ->
+            (getLayoutComponentView(component)?.view as? ImageView)?.setImageDrawable(DsSkinDrawable(context, kind))
+        }
+    }
 
     fun setFrontendInputHandler(frontendInputHandler: FrontendInputHandler) {
         this.frontendInputHandler = frontendInputHandler
@@ -72,7 +117,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     fun instantiateLayout(runtimeLayout: RuntimeInputLayoutConfiguration, layoutTarget: LayoutTarget) {
         currentRuntimeLayout = runtimeLayout
+        isMainScreenTarget = layoutTarget == LayoutTarget.MAIN_SCREEN
         instantiateLayout(runtimeLayout.layout, layoutTarget)
+        applySkin()
+        invalidate()
         updateInputs()
         updateVisibility()
         setLayoutComponentToggleState(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, isSoftInputVisible)
@@ -113,7 +161,9 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         getLayoutComponentViews().forEach {
             if (!it.component.isScreen()) {
                 it.view.apply {
-                    alpha = inputAlpha
+                    // Los botones de la skin ya son translucidos, por eso se ven al doble de la opacidad elegida
+                    val skinned = (this as? ImageView)?.drawable is DsSkinDrawable
+                    alpha = if (skinned) (inputAlpha * 2f).coerceAtMost(1f) else inputAlpha
                 }
             }
         }

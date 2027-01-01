@@ -432,6 +432,7 @@ class EmulatorActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.mainScreenBackground.collectLatest {
                     mainScreenRenderer.setBackground(it)
+                    binding.viewLayoutControls.setHasCustomBackground(it.background != null)
                 }
             }
         }
