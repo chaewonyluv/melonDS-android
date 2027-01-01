@@ -75,31 +75,40 @@ class EmulatorLaunchValidatorDelegate(
     private val viewModel by context.viewModels<EmulatorLaunchValidationViewModel>()
 
     private val firmwareSettingsLauncher = context.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        returningFromSetup = true
         viewModel.onReturnFromFirmwareSettings()
     }
     private val dsiWareManagerLauncher = context.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        returningFromSetup = true
         viewModel.onReturnFromDsiWareManagerSetup()
     }
+
+    /** Verdadero mientras se revisa de nuevo al volver de la configuracion: si sigue sin estar listo, no se repite el aviso. */
+    private var returningFromSetup = false
 
     init {
         context.lifecycleScope.launch {
             context.lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 viewModel.romValidationResult.collect {
+                    val quiet = returningFromSetup
+                    returningFromSetup = false
                     when (it) {
                         is LaunchValidationResult.Firmware -> {
                             when (it.result) {
                                 is FirmwareLaunchPreconditionCheckResult.Success -> callback.onFirmwareValidated(it.result.consoleType)
                                 is FirmwareLaunchPreconditionCheckResult.BiosConfigurationIncorrect -> {
-                                    showIncorrectConfigurationDirectoryDialogForFirmware(it.result.configurationDirectoryResult)
+                                    if (quiet) callback.onValidationAborted() else showIncorrectConfigurationDirectoryDialogForFirmware(it.result.configurationDirectoryResult)
                                 }
                             }
                         }
                         is LaunchValidationResult.Rom -> {
                             when (it.result) {
                                 is RomLaunchPreconditionCheckResult.Success -> callback.onRomValidated(it.result.rom)
-                                is RomLaunchPreconditionCheckResult.DSiWareTitleValidationFailed -> showDsiWareTitleLoadIssueDialog(it.result.reason)
+                                is RomLaunchPreconditionCheckResult.DSiWareTitleValidationFailed -> {
+                                    if (quiet) callback.onValidationAborted() else showDsiWareTitleLoadIssueDialog(it.result.reason)
+                                }
                                 is RomLaunchPreconditionCheckResult.BiosConfigurationIncorrect -> {
-                                    showIncorrectConfigurationDirectoryDialogForRom(it.result.configurationDirectoryResult)
+                                    if (quiet) callback.onValidationAborted() else showIncorrectConfigurationDirectoryDialogForRom(it.result.configurationDirectoryResult)
                                 }
                             }
                         }
