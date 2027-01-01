@@ -113,7 +113,7 @@ fun RomListScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    // La vista de cuadricula se quito: en vertical siempre es carrusel
+    // La vista de cuadricula se quito
     val gridView = false
 
     BackHandler(isSearchActive) {
@@ -286,9 +286,7 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()),
                 grid = gridView,
-                // Las capsulas solo aparecen como resultados de busqueda
-                showItems = isSearchActive,
-                header = if (!isSearchActive && !roms.isNullOrEmpty()) {
+                header = if (!gridView && !isSearchActive && !roms.isNullOrEmpty()) {
                     {
                         // Los ultimos jugados van primero en el carrusel
                         val recent = roms.sortedByDescending { it.lastPlayed?.time ?: 0L }.take(10)
@@ -302,13 +300,6 @@ fun RomListScreen(
                                 retrieveTitleIcon = retrieveRomIcon,
                             )
                             SectionTitle("Todos los juegos")
-                            RomStack(
-                                roms = roms,
-                                color = color,
-                                onRomSelected = onRomSelected,
-                                onConfigClick = onRomConfigClick,
-                                retrieveTitleIcon = retrieveRomIcon,
-                            )
                         }
                     }
                 } else {

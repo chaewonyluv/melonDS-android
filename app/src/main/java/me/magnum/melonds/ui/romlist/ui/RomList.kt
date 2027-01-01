@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
@@ -89,7 +91,6 @@ fun RomList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     grid: Boolean = false,
     header: (@Composable () -> Unit)? = null,
-    showItems: Boolean = true,
     romItem: @Composable (Modifier, Rom) -> Unit,
 ) {
     val pullRefreshState = rememberPullRefreshState(
@@ -138,10 +139,8 @@ fun RomList(
                             if (header != null) {
                                 item(key = "encabezado") { header() }
                             }
-                            if (showItems) {
-                                items(items = roms, key = { it.uri.toString() }) { rom ->
-                                    romItem(Modifier.animateItem(), rom)
-                                }
+                            items(items = roms, key = { it.uri.toString() }) { rom ->
+                                romItem(Modifier.animateItem(), rom)
                             }
                         }
                     }
@@ -267,7 +266,8 @@ internal fun RomCarousel(
         label = "compacto",
     )
     val progress = animated.coerceIn(0f, 1f)
-    val listState = rememberLazyListState()
+    // Empieza en el segundo juego para que se vean vecinos a ambos lados
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (roms.size > 2) 1 else 0)
     var selected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(compact) {
         if (compact) {
@@ -288,17 +288,20 @@ internal fun RomCarousel(
         LaunchedEffect(selected) {
             val index = roms.indexOfFirst { it.uri.toString() == selected }
             if (index >= 0) {
-                val offset = with(density) {
-                    32.dp.roundToPx() - (listState.layoutInfo.viewportSize.width - selectedTile.roundToPx()) / 2
-                }
+                val offset = with(density) { ((selectedTile - largeTile) / 2).roundToPx() }
                 listState.animateScrollToItem(index, offset)
             }
         }
+        // Margen que permite dejar cualquier juego justo en el centro
+        val sidePadding = ((maxWidth - largeTile) / 2).coerceAtLeast(32.dp)
+        val freeFling = ScrollableDefaults.flingBehavior()
+        val snapFling = rememberSnapFlingBehavior(lazyListState = listState)
         LazyRow(
             state = listState,
+            flingBehavior = if (compact) freeFling else snapFling,
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(lerp(16.dp, 12.dp, progress), Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = lerp(sidePadding, 32.dp, progress)),
+            horizontalArrangement = Arrangement.spacedBy(lerp(6.dp, 12.dp, progress), Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(count = roms.size, key = { roms[it].uri.toString() }) { index ->
@@ -317,7 +320,22 @@ internal fun RomCarousel(
                 val name = rom.config.customName ?: rom.name
 
                 Column(
-                    modifier = Modifier.animateItem().width(tile + lerp(0.dp, 12.dp, progress)),
+                    modifier = Modifier
+                        .animateItem()
+                        .width(tile + lerp(0.dp, 12.dp, progress))
+                        .graphicsLayer {
+                            // Efecto carrusel: los juegos se encogen y atenuan al alejarse del centro
+                            val layout = listState.layoutInfo
+                            val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+                            if (item != null && item.size > 0) {
+                                val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+                                val distance = kotlin.math.abs(item.offset + item.size / 2f - center)
+                                val away = (distance / (item.size * 1.5f)).coerceIn(0f, 1f) * (1f - progress)
+                                scaleX = 1f - 0.16f * away
+                                scaleY = 1f - 0.16f * away
+                                alpha = 1f - 0.35f * away
+                            }
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -412,12 +430,12 @@ internal fun RomStack(
     onConfigClick: (Rom) -> Unit,
     retrieveTitleIcon: suspend (Rom) -> RomIcon,
 ) {
-    val height = 270.dp
+    val height = 260.dp
     val state = rememberCarouselState { roms.size }
 
     HorizontalMultiBrowseCarousel(
         state = state,
-        preferredItemWidth = 250.dp,
+        preferredItemWidth = 220.dp,
         modifier = Modifier.fillMaxWidth().height(height),
         itemSpacing = 8.dp,
         // El impulso depende de la fuerza del deslizamiento y frena con un resorte suave
@@ -454,10 +472,10 @@ internal fun RomStack(
                 Image(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(bottom = 48.dp)
-                        .size(156.dp)
+                        .padding(bottom = 40.dp)
+                        .size(124.dp)
                         .graphicsLayer { translationX = info.maskRect.center.x - info.maxSize / 2f }
-                        .clip(RoundedCornerShape(28.dp)),
+                        .clip(RoundedCornerShape(24.dp)),
                     bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
                     contentDescription = rom.config.customName ?: rom.name,
                     filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
@@ -477,7 +495,7 @@ internal fun RomStack(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colors.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
