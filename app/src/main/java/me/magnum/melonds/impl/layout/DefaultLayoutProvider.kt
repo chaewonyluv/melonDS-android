@@ -169,7 +169,7 @@ class DefaultLayoutProvider(
     }
 
     /**
-     * Disposicion vertical de la skin: pantallas enmarcadas, L y R debajo, cruceta y botones abajo.
+     * Disposicion vertical de la skin: pantallas enmarcadas, L y R con los botones de funciones, cruceta y botones, y Select y Start abajo.
      */
     private fun buildSkinPortraitLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
         fun px(dp: Float) = screenUnitsConverter.dpToPixels(dp).toInt()
@@ -178,46 +178,50 @@ class DefaultLayoutProvider(
         val safeRight = width - insets.right
         val safeBottom = height - insets.bottom
         val safeWidth = safeRight - safeLeft
-        val safeHeight = safeBottom - insets.top
+        val center = width / 2
 
-        val large = px(144f)
-        val lrWidth = px(92f)
-        val lrHeight = px(44f)
-        val small = px(40f)
-        val startWidth = px(56f)
-        val startHeight = px(48f)
-        val spacing = px(4f)
-
-        var screenWidth = safeWidth - px(44f)
+        val gap = px(22f)
+        val topY = insets.top + px(14f)
+        var screenWidth = safeWidth - px(40f)
         var screenHeight = (screenWidth / consoleAspectRatio).toInt()
-        val available = safeHeight - px(14f) - px(30f) - px(8f) - lrHeight - large - px(40f)
+        val available = safeBottom - topY - gap - px(280f)
         if (screenHeight * 2 > available) {
             screenHeight = available / 2
             screenWidth = (screenHeight * consoleAspectRatio).toInt()
         }
         val screenX = safeLeft + (safeWidth - screenWidth) / 2
-        val topY = insets.top + px(14f)
-        val bottomY = topY + screenHeight + px(30f)
-        val utilityY = bottomY + screenHeight + px(8f)
-        val utilityBottom = utilityY + lrHeight
-        val padY = utilityBottom + ((safeBottom - px(40f) - utilityBottom - large) / 2).coerceAtLeast(0)
-        val center = width / 2
+        val bottomY = topY + screenHeight + gap
+
+        // Los controles se reparten en el espacio que queda bajo las pantallas
+        val controlsTop = bottomY + screenHeight
+        val controlsHeight = safeBottom - controlsTop
+        val shoulderY = controlsTop + (controlsHeight * 0.155f).toInt()
+        val padCenterY = controlsTop + (controlsHeight * 0.48f).toInt()
+        val startY = controlsTop + (controlsHeight * 0.80f).toInt()
+
+        val large = px(140f)
+        val lrWidth = px(72f)
+        val lrHeight = px(44f)
+        val round = px(46f)
+        val start = px(54f)
+
+        fun component(x: Int, centerY: Int, w: Int, h: Int, type: LayoutComponent) =
+            PositionedLayoutComponent(Rect(x, centerY - h / 2, w, h), type)
 
         return ScreenLayout(
             listOf(
                 PositionedLayoutComponent(Rect(screenX, topY, screenWidth, screenHeight), LayoutComponent.TOP_SCREEN),
                 PositionedLayoutComponent(Rect(screenX, bottomY, screenWidth, screenHeight), LayoutComponent.BOTTOM_SCREEN),
-                PositionedLayoutComponent(Rect(safeLeft + px(10f), padY, large, large), LayoutComponent.DPAD),
-                PositionedLayoutComponent(Rect(safeRight - large - px(10f), padY, large, large), LayoutComponent.BUTTONS),
-                PositionedLayoutComponent(Rect(safeLeft, utilityY, lrWidth, lrHeight), LayoutComponent.BUTTON_L),
-                PositionedLayoutComponent(Rect(safeRight - lrWidth, utilityY, lrWidth, lrHeight), LayoutComponent.BUTTON_R),
-                PositionedLayoutComponent(Rect(center - startWidth - spacing / 2, safeBottom - startHeight, startWidth, startHeight), LayoutComponent.BUTTON_SELECT),
-                PositionedLayoutComponent(Rect(center + spacing / 2, safeBottom - startHeight, startWidth, startHeight), LayoutComponent.BUTTON_START),
-                PositionedLayoutComponent(Rect(center - small * 2 - spacing * 3 / 2, utilityY, small, small), LayoutComponent.BUTTON_HINGE),
-                PositionedLayoutComponent(Rect(center - small - spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
-                PositionedLayoutComponent(Rect(center + spacing / 2, utilityY, small, small), LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
-                PositionedLayoutComponent(Rect(center + small + spacing * 3 / 2, utilityY, small, small), LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
-                PositionedLayoutComponent(Rect(safeRight - px(56f), safeBottom - px(40f), px(44f), px(36f)), LayoutComponent.BUTTON_PAUSE),
+                component(safeLeft + px(10f), shoulderY, lrWidth, lrHeight, LayoutComponent.BUTTON_L),
+                component(safeRight - px(10f) - lrWidth, shoulderY, lrWidth, lrHeight, LayoutComponent.BUTTON_R),
+                component(center - px(75f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_HINGE),
+                component(center - px(25f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
+                component(center + px(25f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
+                component(center + px(75f) - round / 2, shoulderY, round, round, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
+                component(safeLeft + px(20f), padCenterY, large, large, LayoutComponent.DPAD),
+                component(safeRight - px(14f) - large, padCenterY, large, large, LayoutComponent.BUTTONS),
+                component(center - px(32f) - start / 2, startY, start, start, LayoutComponent.BUTTON_SELECT),
+                component(center + px(32f) - start / 2, startY, start, start, LayoutComponent.BUTTON_START),
             )
         )
     }
