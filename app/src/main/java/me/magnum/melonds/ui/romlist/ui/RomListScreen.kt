@@ -1,5 +1,16 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalFocusManager
 import android.app.Activity
 import android.content.Context
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -107,6 +118,20 @@ fun RomListScreen(
 
     BackHandler(isSearchActive) {
         isSearchActive = false
+        searchQuery = ""
+        onSearchQueryChange(null)
+    }
+
+    // Cierra el teclado en cuanto se sale de la busqueda, sin esperar a que termine la animacion
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var wasSearching by remember { mutableStateOf(false) }
+    LaunchedEffect(isSearchActive) {
+        if (!isSearchActive && wasSearching) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+        wasSearching = isSearchActive
     }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -145,48 +170,100 @@ fun RomListScreen(
         },
         topBar = {
             Box(Modifier.statusBarsPadding()) {
-                if (isSearchActive) {
-                    SearchTopBar(
-                        query = searchQuery,
-                        onQueryChange = { query ->
-                            searchQuery = query
-                            onSearchQueryChange(query)
-                        },
-                        onClose = {
-                            isSearchActive = false
-                            searchQuery = ""
-                            onSearchQueryChange(null)
-                        },
-                    )
-                } else if (landscape) {
-                    LandscapeHeader()
-                } else {
-                    RomListTopBar(
-                        gridView = gridView,
-                        onToggleView = {
-                            gridView = !gridView
-                            prefs.edit().putBoolean("grid", gridView).apply()
-                        },
-                        showOverflowMenu = showOverflowMenu,
-                        onOverflowMenuChange = { showOverflowMenu = it },
-                        onSearchClick = { isSearchActive = true },
-                        onSortChange = onSortChange,
-                        onFirmwareBoot = onFirmwareBoot,
-                        onNavigateToDsiWareManager = onNavigateToDsiWareManager,
-                        onRefresh = onRefresh,
-                        onNavigateToSettings = onNavigateToSettings,
-                    )
+                AnimatedContent(
+                    targetState = isSearchActive,
+                    transitionSpec = {
+                        (fadeIn(tween(450, delayMillis = 80)) + slideInVertically(tween(450)) { -it / 3 }) togetherWith
+                            fadeOut(tween(200))
+                    },
+                    label = "barraSuperior",
+                ) { searching ->
+                    if (searching) {
+                        SearchTopBar(
+                            query = searchQuery,
+                            onQueryChange = { query ->
+                                searchQuery = query
+                                onSearchQueryChange(query)
+                            },
+                            onClose = {
+                                isSearchActive = false
+                                searchQuery = ""
+                                onSearchQueryChange(null)
+                            },
+                        )
+                    } else if (landscape) {
+                        LandscapeHeader()
+                    } else {
+                        RomListTopBar(
+                            gridView = gridView,
+                            onToggleView = {
+                                gridView = !gridView
+                                prefs.edit().putBoolean("grid", gridView).apply()
+                            },
+                            showOverflowMenu = showOverflowMenu,
+                            onOverflowMenuChange = { showOverflowMenu = it },
+                            onSearchClick = { isSearchActive = true },
+                            onSortChange = onSortChange,
+                            onFirmwareBoot = onFirmwareBoot,
+                            onNavigateToDsiWareManager = onNavigateToDsiWareManager,
+                            onRefresh = onRefresh,
+                            onNavigateToSettings = onNavigateToSettings,
+                        )
+                    }
                 }
             }
         },
-        bottomBar = {
-            if (landscape && !isSearchActive) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                        .padding(bottom = 8.dp),
-                    contentAlignment = Alignment.Center,
+        backgroundColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { padding ->
+        if (landscape) {
+            val bottomSpace by animateDpAsState(
+                targetValue = if (isSearchActive) 0.dp else 56.dp,
+                animationSpec = spring(stiffness = 220f),
+                label = "espacioCapsula",
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+            ) {
+                if (!hasSearchDirectories) {
+                    NoSearchDirectoriesContent(
+                        modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                        onDirectorySelected = onDirectorySelected,
+                    )
+                } else if (roms != null) {
+                    // Al buscar sin escribir nada, primero salen los juegos jugados recientemente
+                    val shown = if (isSearchActive && searchQuery.isBlank()) {
+                        roms.sortedByDescending { it.lastPlayed?.time ?: 0L }
+                    } else {
+                        roms
+                    }
+                    if (shown.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.no_roms_found),
+                            modifier = Modifier.align(Alignment.Center),
+                            color = MaterialTheme.colors.onSurface,
+                        )
+                    } else {
+                        RomCarousel(
+                            modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                            roms = shown,
+                            compact = isSearchActive,
+                            color = cardColor().copy(alpha = 0.85f),
+                            onRomSelected = onRomSelected,
+                            onConfigClick = onRomConfigClick,
+                            retrieveTitleIcon = retrieveRomIcon,
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !isSearchActive,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                    enter = fadeIn(tween(450, delayMillis = 120)) + slideInVertically(spring(stiffness = 220f)) { it },
+                    exit = fadeOut(tween(200)) + slideOutVertically(tween(300)) { it },
                 ) {
                     ActionPill(
                         gridView = gridView,
@@ -203,19 +280,6 @@ fun RomListScreen(
                     )
                 }
             }
-        },
-        backgroundColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
-        if (hasSearchDirectories && landscape && !roms.isNullOrEmpty()) {
-            RomCarousel(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                roms = roms,
-                color = cardColor().copy(alpha = 0.85f),
-                onRomSelected = onRomSelected,
-                onConfigClick = onRomConfigClick,
-                retrieveTitleIcon = retrieveRomIcon,
-            )
         } else if (hasSearchDirectories) {
             val color = cardColor().copy(alpha = 0.85f)
             RomList(

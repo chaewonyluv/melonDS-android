@@ -1,5 +1,10 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.lerp
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.Image
@@ -229,17 +234,33 @@ internal fun RomCard(
 internal fun RomCarousel(
     modifier: Modifier,
     roms: List<Rom>,
+    compact: Boolean,
     color: androidx.compose.ui.graphics.Color,
     onRomSelected: (Rom) -> Unit,
     onConfigClick: (Rom) -> Unit,
     retrieveTitleIcon: suspend (Rom) -> RomIcon,
 ) {
+    // 0 = tarjetas grandes, 1 = iconos circulares de la busqueda
+    val animated by animateFloatAsState(
+        targetValue = if (compact) 1f else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 180f),
+        label = "compacto",
+    )
+    val progress = animated.coerceIn(0f, 1f)
+    val listState = rememberLazyListState()
+    LaunchedEffect(compact) {
+        if (compact) listState.scrollToItem(0)
+    }
+
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val tile = (maxHeight - 64.dp).coerceIn(96.dp, 180.dp)
+        val largeTile = (maxHeight - 64.dp).coerceIn(96.dp, 180.dp)
+        val smallTile = (maxHeight - 28.dp).coerceIn(44.dp, 68.dp)
+        val tile = lerp(largeTile, smallTile, progress)
         LazyRow(
+            state = listState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(lerp(16.dp, 12.dp, progress), Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(count = roms.size, key = { roms[it].uri.toString() }) { index ->
@@ -249,37 +270,49 @@ internal fun RomCarousel(
                     romIcon = retrieveTitleIcon(rom)
                 }
                 Column(
-                    modifier = Modifier.width(tile),
+                    modifier = Modifier.animateItem().width(tile + lerp(0.dp, 12.dp, progress)),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(lerp(10.dp, 6.dp, progress)),
                 ) {
                     Box(
                         Modifier
                             .size(tile)
-                            .clip(RoundedCornerShape(32.dp))
+                            .clip(RoundedCornerShape(lerp(32.dp, tile / 2, progress)))
                             .background(color)
                             .clickable { onRomSelected(rom) },
                     ) {
                         Image(
-                            modifier = Modifier.fillMaxSize().padding(20.dp).clip(RoundedCornerShape(16.dp)),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(lerp(20.dp, 11.dp, progress))
+                                .clip(RoundedCornerShape(lerp(16.dp, 10.dp, progress))),
                             bitmap = romIcon?.bitmap?.asImageBitmap() ?: ImageBitmap(1, 1),
                             contentDescription = null,
                             filterQuality = if (romIcon?.filtering == RomIconFiltering.NONE) FilterQuality.None else DrawScope.DefaultFilterQuality,
                         )
-                        IconButton(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .size(40.dp)
-                                .background(MaterialTheme.colors.surface, CircleShape),
-                            onClick = { onConfigClick(rom) },
-                        ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
+                        // El boton de ajustes se desvanece al pasar a iconos circulares
+                        if (!compact && progress < 0.6f) {
+                            val visibility = 1f - progress / 0.6f
+                            IconButton(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .size(40.dp)
+                                    .graphicsLayer {
+                                        alpha = visibility
+                                        scaleX = visibility
+                                        scaleY = visibility
+                                    }
+                                    .background(MaterialTheme.colors.surface, CircleShape),
+                                onClick = { onConfigClick(rom) },
+                            ) {
+                                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
+                            }
                         }
                     }
                     Text(
                         text = rom.config.customName ?: rom.name,
-                        fontSize = 14.sp,
+                        fontSize = lerp(14.sp, 12.sp, progress),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colors.onSurface,
