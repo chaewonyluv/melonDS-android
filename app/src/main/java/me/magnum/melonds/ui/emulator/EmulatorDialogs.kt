@@ -79,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.ui.theme.ConsoleSounds
 import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 import java.text.SimpleDateFormat
@@ -191,7 +192,7 @@ internal fun ComponentActivity.showMaterialPauseMenu(
 
     val dialog = materialDialog(compact = compact) { dialog ->
         val resumeButton: @Composable (Modifier) -> Unit = { modifier ->
-            Button(onClick = { dialog.cancel() }, modifier = modifier.height(buttonHeight), shape = CircleShape) {
+            Button(onClick = { ConsoleSounds.click(); dialog.cancel() }, modifier = modifier.height(buttonHeight), shape = CircleShape) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Continuar", style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
@@ -200,6 +201,7 @@ internal fun ComponentActivity.showMaterialPauseMenu(
         val switchButton: @Composable (Modifier) -> Unit = { modifier ->
             FilledTonalButton(
                 onClick = {
+                    ConsoleSounds.click()
                     onToggleJoystick()
                     dialog.cancel()
                 },
@@ -240,6 +242,7 @@ internal fun ComponentActivity.showMaterialPauseMenu(
                                 .clip(RoundedCornerShape(if (compact) 18.dp else 26.dp))
                                 .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.9f))
                                 .clickable {
+                                    ConsoleSounds.click()
                                     onSelected(options[index])
                                     dialog.dismiss()
                                 }
@@ -303,6 +306,7 @@ internal fun ComponentActivity.showMaterialSaveStates(
                         .clip(RoundedCornerShape(24.dp))
                         .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.9f))
                         .clickable {
+                            ConsoleSounds.click()
                             dialog.dismiss()
                             onSelected(slot)
                         }
@@ -357,7 +361,7 @@ internal fun ComponentActivity.showMaterialSaveStates(
         }
 
         Spacer(Modifier.height(12.dp))
-        FilledTonalButton(onClick = { dialog.cancel() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
+        FilledTonalButton(onClick = { ConsoleSounds.click(); dialog.cancel() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
             Text(cancel, style = MaterialTheme.typography.titleMedium)
         }
     }
@@ -388,6 +392,7 @@ internal fun ComponentActivity.showMaterialMessage(
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = {
+                ConsoleSounds.click()
                 onConfirm()
                 dialog.dismiss()
             },
@@ -398,7 +403,7 @@ internal fun ComponentActivity.showMaterialMessage(
         }
         if (dismissText != null) {
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = { dialog.cancel() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = CircleShape) {
+            FilledTonalButton(onClick = { ConsoleSounds.click(); dialog.cancel() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = CircleShape) {
                 Text(dismissText, style = MaterialTheme.typography.titleMedium)
             }
         }
