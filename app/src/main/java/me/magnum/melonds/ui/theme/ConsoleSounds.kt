@@ -19,11 +19,12 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 
 /** Sonidos propios de la app: click, saludo de inicio y una melodia suave para los menus. */
 object ConsoleSounds {
 
-    private const val RATE = 32000
+    private const val RATE = 24000
 
     var soundsEnabled by mutableStateOf(true)
         private set
@@ -41,6 +42,8 @@ object ConsoleSounds {
     private var musicTrack: AudioTrack? = null
     private var musicWanted = false
     private var musicLoading = false
+    // La melodia espera a que termine la animacion de inicio
+    private var musicHeld = true
     private val handler = Handler(Looper.getMainLooper())
     private val retryMusic = Runnable { if (musicWanted) startMusic() }
 
@@ -102,12 +105,19 @@ object ConsoleSounds {
         }
     }
 
+    fun releaseMusic() {
+        if (!musicHeld) return
+        musicHeld = false
+        if (musicWanted) startMusic()
+    }
+
     fun startMusic(requested: Boolean = false) {
         musicWanted = true
         handler.removeCallbacks(retryMusic)
         if (!musicEnabled) return
         val ready = musicTrack
         if (ready != null) {
+            if (musicHeld) return
             if (requested || ready.playState == AudioTrack.PLAYSTATE_PLAYING || audioManager?.isMusicActive != true) {
                 runCatching {
                     ready.setVolume(musicVolume)
@@ -134,7 +144,7 @@ object ConsoleSounds {
                     track.setLoopPoints(0, samples.size, -1)
                     track.setVolume(musicVolume)
                     musicTrack = track
-                    if (musicWanted && musicEnabled) track.play()
+                    if (musicWanted && musicEnabled && !musicHeld) track.play()
                 }
             }
         }
@@ -203,30 +213,90 @@ object ConsoleSounds {
         return toPcm(buffer, 0.65f)
     }
 
+    /** Melodia propia y juguetona: silbido, marimba, cuerdas pellizcadas y bajo que camina. */
     private fun musicSamples(): ShortArray {
-        val beat = 0.72f
-        // Cuatro acordes, cuatro tiempos cada uno
+        val beat = 0.53f
+        val eighth = beat / 2f
         val chords = listOf(
-            listOf(60, 64, 67, 71),
-            listOf(57, 60, 64, 67),
-            listOf(53, 57, 60, 64),
-            listOf(55, 59, 62, 64),
+            listOf(64, 67, 71),
+            listOf(61, 64, 67),
+            listOf(60, 65, 69),
+            listOf(59, 62, 65),
+            listOf(62, 67, 71),
+            listOf(61, 64, 67),
+            listOf(60, 65, 69),
+            listOf(59, 62, 65),
         )
+        val bass = listOf(
+            listOf(48, 52, 55, 56),
+            listOf(57, 55, 52, 49),
+            listOf(50, 53, 57, 56),
+            listOf(55, 53, 50, 51),
+            listOf(52, 55, 59, 56),
+            listOf(57, 55, 52, 49),
+            listOf(50, 53, 57, 54),
+            listOf(55, 50, 47, 49),
+        )
+        // Cada nota: en que medio tiempo del compas suena y cual es
         val melody = listOf(
-            listOf(76, 0, 79, 83),
-            listOf(81, 0, 76, 0),
-            listOf(72, 76, 0, 81),
-            listOf(79, 0, 74, 0),
+            listOf(0 to 76, 1 to 79, 3 to 84, 5 to 81, 6 to 79),
+            listOf(1 to 76, 2 to 73, 3 to 76, 5 to 81),
+            listOf(0 to 77, 1 to 81, 3 to 86, 5 to 84, 6 to 81),
+            listOf(0 to 83, 2 to 79, 3 to 77),
+            listOf(0 to 79, 1 to 83, 3 to 88, 5 to 86, 6 to 83),
+            listOf(1 to 85, 2 to 81, 4 to 79, 6 to 76),
+            listOf(0 to 74, 1 to 77, 2 to 81, 3 to 84, 5 to 83, 6 to 81),
+            listOf(0 to 79, 4 to 74, 5 to 76, 6 to 79),
         )
-        val buffer = FloatArray((beat * 16 * RATE).toInt())
+        val buffer = FloatArray((beat * 4 * chords.size * RATE).toInt())
+        // Un poco de vaiven en los medios tiempos
+        fun at(bar: Int, position: Int) = bar * 4 * beat + position * eighth + if (position % 2 == 1) eighth * 0.25f else 0f
+
         chords.forEachIndexed { bar, chord ->
-            val start = bar * 4 * beat
-            chord.forEach { addNote(buffer, start, beat * 5f, it, 0.07f, 0.6f, 0.45f) }
-            addNote(buffer, start, beat * 3f, chord.first() - 12, 0.12f, 0.08f, 1.1f)
-            melody[bar].forEachIndexed { step, note ->
-                if (note != 0) addNote(buffer, start + step * beat, 1.6f, note, 0.11f, 0.01f, 3f)
+            // Cuerdas pellizcadas a contratiempo
+            listOf(1, 3, 5, 7).forEach { position ->
+                chord.forEach { addNote(buffer, at(bar, position), 0.22f, it, 0.04f, 0.003f, 16f) }
+            }
+            bass[bar].forEachIndexed { step, note ->
+                addNote(buffer, at(bar, step * 2), beat * 0.8f, note, 0.12f, 0.01f, 4.5f)
+            }
+            melody[bar].forEach { (position, note) ->
+                addWhistle(buffer, at(bar, position), eighth * 1.5f, note, 0.07f)
+                // Marimba que acompana al silbido
+                addNote(buffer, at(bar, position), 0.35f, note - 12, 0.07f, 0.003f, 12f)
+            }
+            // Golpecito de madera en el segundo y cuarto tiempo
+            listOf(2, 6).forEach { addNote(buffer, at(bar, it), 0.05f, 91, 0.045f, 0.001f, 70f) }
+            for (position in 0 until 8) {
+                addShaker(buffer, at(bar, position), if (position % 2 == 1) 0.02f else 0.009f)
             }
         }
         return toPcm(buffer, 0.8f)
+    }
+
+    /** Silbido suave, con un ligero temblor en la voz. */
+    private fun addWhistle(target: FloatArray, start: Float, length: Float, midi: Int, volume: Float) {
+        val frequency = 440.0 * 2.0.pow((midi - 69) / 12.0)
+        val first = (start * RATE).toInt()
+        for (i in 0 until (length * RATE).toInt()) {
+            val time = i.toFloat() / RATE
+            val envelope = min(1f, time / 0.025f) * min(1f, (length - time) / 0.08f)
+            val vibrato = 0.35 * sin(2.0 * PI * 5.5 * time)
+            val wave = sin(2.0 * PI * frequency * time + vibrato).toFloat()
+            target[(first + i) % target.size] += wave * envelope * volume
+        }
+    }
+
+    private fun addShaker(target: FloatArray, start: Float, volume: Float) {
+        val first = (start * RATE).toInt()
+        val random = Random(first)
+        var previous = 0f
+        for (i in 0 until (0.07f * RATE).toInt()) {
+            val time = i.toFloat() / RATE
+            val noise = random.nextFloat() * 2f - 1f
+            val envelope = min(1f, time / 0.01f) * exp(-time * 60f)
+            target[(first + i) % target.size] += (noise - previous) * 0.5f * envelope * volume
+            previous = noise
+        }
     }
 }
