@@ -1,5 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
+import me.magnum.melonds.ui.theme.AppThemes
+import me.magnum.melonds.ui.theme.ExpressiveTheme
 import me.magnum.melonds.ui.theme.VividColors
 import android.content.Context
 import android.graphics.Bitmap
@@ -30,15 +32,15 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Colores de la skin, tomados de la paleta del sistema en Android 12 o superior. */
-private class SkinColors(context: Context, solid: Boolean = false) {
+private class SkinColors(context: Context, solid: Boolean = false, galaxy: Boolean = false) {
     private val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val backgroundTop = if (dynamic && solid) VividColors.background(context) else if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(12, 16, 68)
+    val backgroundTop = if (galaxy) Color.rgb(8, 9, 40) else if (dynamic && solid) VividColors.background(context) else if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(12, 16, 68)
     val backgroundBottom = if (dynamic && solid) VividColors.background(context) else if (dynamic) context.getColor(android.R.color.system_accent1_800) else Color.rgb(30, 36, 110)
     val blob = if (dynamic && solid) VividColors.shape(context) else if (dynamic) context.getColor(android.R.color.system_accent1_500) else Color.rgb(90, 100, 200)
     val blobAlt = if (dynamic && solid) context.getColor(android.R.color.system_accent3_700) else if (dynamic) context.getColor(android.R.color.system_accent3_500) else Color.rgb(140, 90, 180)
-    val glass = if (dynamic && solid) VividColors.light(context) else if (dynamic) context.getColor(android.R.color.system_accent1_300) else Color.rgb(140, 140, 220)
-    val label = if (dynamic) context.getColor(android.R.color.system_accent1_100) else Color.rgb(205, 200, 255)
+    val glass = if (galaxy) Color.rgb(124, 140, 244) else if (dynamic && solid) VividColors.light(context) else if (dynamic) context.getColor(android.R.color.system_accent1_300) else Color.rgb(140, 140, 220)
+    val label = if (galaxy) Color.rgb(234, 236, 255) else if (dynamic) context.getColor(android.R.color.system_accent1_100) else Color.rgb(205, 200, 255)
     val sparkle = if (dynamic) context.getColor(android.R.color.system_accent3_200) else Color.rgb(200, 150, 240)
 }
 
@@ -47,7 +49,13 @@ private fun withAlpha(color: Int, alpha: Int) = Color.argb(alpha, Color.red(colo
 private class Particle(val x: Float, val y: Float, val seed: Float)
 
 /** Fondo de la skin: formas suaves, puntos, marcos de las pantallas y particulas flotantes. */
-class DsSkinBackground(context: Context, private val solid: Boolean = false) {
+class DsSkinBackground(
+    private val context: Context,
+    private val solid: Boolean = false,
+    private val theme: ExpressiveTheme? = null,
+) {
+
+    private var galaxy: GalaxyBackground? = null
 
     private val density = context.resources.displayMetrics.density
     private val colors = SkinColors(context, solid)
@@ -67,6 +75,11 @@ class DsSkinBackground(context: Context, private val solid: Boolean = false) {
 
     fun draw(canvas: Canvas, width: Int, height: Int, screens: List<Rect>) {
         if (width <= 0 || height <= 0) return
+
+        if ((theme ?: AppThemes.current) == ExpressiveTheme.GALAXY) {
+            (galaxy ?: GalaxyBackground(context).also { galaxy = it }).draw(canvas, width, height, screens)
+            return
+        }
 
         val key = "$width,$height,$screens"
         if (key != cacheKey) {
@@ -280,7 +293,7 @@ class DsSkinDrawable(context: Context, private val kind: Kind) : Drawable() {
         invalidateSelf()
     }
 
-    private val colors = SkinColors(context)
+    private val colors = SkinColors(context, galaxy = AppThemes.current == ExpressiveTheme.GALAXY)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT_BOLD
