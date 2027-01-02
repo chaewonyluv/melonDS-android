@@ -8,10 +8,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import me.magnum.melonds.ui.emulator.DsSkinBackground
 import me.magnum.melonds.ui.theme.ConsoleSounds
 import me.magnum.melonds.ui.theme.DarkMelonColors
+import me.magnum.melonds.ui.theme.VividColors
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.colorResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -147,8 +147,10 @@ fun RomListScreen(
     // El menu usa siempre el fondo y los colores de la skin del juego
     val skin = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colors = if (skin) {
-        val deep = colorResource(android.R.color.system_accent1_900)
+        val context = LocalContext.current
+        val deep = Color(VividColors.background(context))
         DarkMelonColors.copy(
+            primaryVariant = Color(VividColors.light(context)),
             surface = deep,
             background = deep,
             onSurface = colorResource(android.R.color.system_accent1_50),
@@ -162,6 +164,8 @@ fun RomListScreen(
     var showSplash by remember { mutableStateOf(splashPending && skin) }
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(showSplash) {
+        // La melodia empieza cuando ya termino la animacion de inicio
+        if (!showSplash) ConsoleSounds.releaseMusic()
         if (!showSplash) entrance.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 120f))
     }
 
@@ -235,7 +239,7 @@ fun RomListScreen(
                             modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
                             roms = roms,
                             compact = false,
-                            color = cardColor().copy(alpha = 0.9f),
+                            color = cardColor(),
                             onRomSelected = onRomSelected,
                             onConfigClick = onRomConfigClick,
                             retrieveTitleIcon = retrieveRomIcon,
@@ -259,7 +263,7 @@ fun RomListScreen(
                 }
             }
         } else if (hasSearchDirectories) {
-            val color = cardColor().copy(alpha = 0.85f)
+            val color = cardColor()
             RomList(
                 modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
                 roms = roms,
@@ -328,7 +332,7 @@ private fun SectionTitle(text: String) {
 private fun SkinBackground() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val context = LocalContext.current
-    val background = remember { DsSkinBackground(context) }
+    val background = remember { DsSkinBackground(context, solid = true) }
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -346,9 +350,8 @@ private fun SkinBackground() {
 @Composable
 private fun cardColor(): Color {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return MaterialTheme.colors.background
-    // El mismo cristal azul de los botones de la skin
-    return colorResource(android.R.color.system_accent1_300).copy(alpha = 0.24f)
-        .compositeOver(colorResource(android.R.color.system_accent1_800))
+    // Azul vivo y solido, como los widgets del telefono
+    return Color(VividColors.card(LocalContext.current))
 }
 
 private class MenuEntry(val text: String, val icon: ImageVector, val onClick: () -> Unit)
@@ -471,7 +474,7 @@ private fun ActionPill(
     Row(
         modifier = Modifier
             .padding(end = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.dp else 8.dp)
-            .background(cardColor().copy(alpha = 0.85f), CircleShape)
+            .background(cardColor(), CircleShape)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
                     actionFocusRequesters[lastFocusedActionIndex.coerceIn(0, 2)].requestFocus()

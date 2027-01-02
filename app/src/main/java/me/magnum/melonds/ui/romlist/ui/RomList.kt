@@ -196,7 +196,7 @@ internal fun RomCard(
     }
     val settingsButton: @Composable () -> Unit = {
         IconButton(
-            modifier = Modifier.size(40.dp).background(MaterialTheme.colors.surface, CircleShape),
+            modifier = Modifier.size(40.dp).background(MaterialTheme.colors.primaryVariant, CircleShape),
             onClick = { ConsoleSounds.click(); onConfigClick() },
         ) {
             Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
@@ -362,7 +362,6 @@ internal fun RomCarousel(
                                 val away = (distance / (item.size * 1.5f)).coerceIn(0f, 1f) * (1f - progress)
                                 scaleX = 1f - 0.16f * away
                                 scaleY = 1f - 0.16f * away
-                                alpha = 1f - 0.35f * away
                             }
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -554,7 +553,7 @@ internal fun RomStack(
                             }
                             .padding(14.dp)
                             .size(40.dp)
-                            .background(MaterialTheme.colors.surface, CircleShape),
+                            .background(MaterialTheme.colors.primaryVariant, CircleShape),
                         onClick = { ConsoleSounds.click(); onConfigClick(rom) },
                     ) {
                         Icon(

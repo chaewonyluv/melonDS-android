@@ -30,22 +30,34 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.theme.ConsoleSounds
+import me.magnum.melonds.ui.theme.VividColors
 
 /** Panel para controlar los sonidos y la musica de la interfaz. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SoundSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context) else darkColorScheme()
+    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Los mismos azules solidos del menu
+        dynamicDarkColorScheme(context).copy(
+            surfaceContainerLow = Color(VividColors.background(context)),
+            surfaceContainerHighest = Color(VividColors.card(context)),
+            secondaryContainer = Color(VividColors.light(context)),
+        )
+    } else {
+        darkColorScheme()
+    }
 
     MaterialTheme(colorScheme = colors) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
@@ -65,7 +77,7 @@ internal fun SoundSheet(onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
                 SoundControl(
-                    title = "Sonidos",
+                    title = "Efectos de sonido",
                     icon = Icons.Default.VolumeUp,
                     enabled = ConsoleSounds.soundsEnabled,
                     volume = ConsoleSounds.soundsVolume,
