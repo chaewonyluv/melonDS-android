@@ -1,6 +1,10 @@
 package me.magnum.melonds
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,6 +19,8 @@ import me.magnum.melonds.common.UriFileHandler
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.migrations.Migrator
+import me.magnum.melonds.ui.emulator.EmulatorActivity
+import me.magnum.melonds.ui.theme.ConsoleSounds
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -35,9 +41,35 @@ class MelonDSApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        setupMenuMusic()
         applyTheme()
         performMigrations()
         MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler))
+    }
+
+    /** La melodia suena en los menus y se calla al jugar o al salir de la app. */
+    private fun setupMenuMusic() {
+        ConsoleSounds.init(this)
+        val handler = Handler(Looper.getMainLooper())
+        val pause = Runnable { ConsoleSounds.pauseMusic() }
+
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                handler.removeCallbacks(pause)
+                if (activity is EmulatorActivity) ConsoleSounds.pauseMusic() else ConsoleSounds.startMusic()
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                // Una pausa corta evita cortes al pasar de una pantalla a otra
+                handler.postDelayed(pause, 400)
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     private fun createNotificationChannels() {
