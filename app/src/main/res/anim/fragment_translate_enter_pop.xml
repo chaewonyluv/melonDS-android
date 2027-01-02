@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<translate
-        xmlns:android="http://schemas.android.com/apk/res/android"
-        android:duration="@integer/fragment_translate_duration"
-        android:interpolator="@android:anim/decelerate_interpolator"
-        android:fromXDelta="@fraction/fragment_translate_enter_pop_origin"
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <alpha
+        android:duration="320"
+        android:fromAlpha="0.0"
+        android:interpolator="@android:interpolator/fast_out_slow_in"
+        android:toAlpha="1.0" />
+    <translate
+        android:duration="400"
+        android:fromXDelta="-12%"
+        android:interpolator="@android:interpolator/fast_out_slow_in"
         android:toXDelta="0%" />
+</set>
