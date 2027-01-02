@@ -10,6 +10,9 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import me.magnum.melonds.ui.theme.ConsoleSounds
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -180,6 +183,8 @@ internal fun RomCard(
         romIcon = retrieveTitleIcon()
     }
     val name = rom.config.customName ?: rom.name
+    val press = remember { MutableInteractionSource() }
+    val pressScale = pressedScale(press)
 
     val icon: @Composable (Modifier) -> Unit = { iconModifier ->
         Image(
@@ -192,7 +197,7 @@ internal fun RomCard(
     val settingsButton: @Composable () -> Unit = {
         IconButton(
             modifier = Modifier.size(40.dp).background(MaterialTheme.colors.surface, CircleShape),
-            onClick = onConfigClick,
+            onClick = { ConsoleSounds.click(); onConfigClick() },
         ) {
             Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.rom_settings))
         }
@@ -201,9 +206,10 @@ internal fun RomCard(
     if (grid) {
         Column(
             modifier = modifier
+                .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
                 .clip(RoundedCornerShape(24.dp))
                 .background(color)
-                .clickable(interactionSource = null, indication = null, onClick = onClick)
+                .clickable(interactionSource = press, indication = null, onClick = { ConsoleSounds.click(); onClick() })
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -226,9 +232,10 @@ internal fun RomCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 5.dp)
+                .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
                 .clip(CircleShape)
                 .background(color)
-                .clickable(interactionSource = null, indication = null, onClick = onClick)
+                .clickable(interactionSource = press, indication = null, onClick = { ConsoleSounds.click(); onClick() })
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -337,6 +344,8 @@ internal fun RomCarousel(
                 )
                 val tile = lerp(largeTile, smallTile, progress)
                 val name = rom.config.customName ?: rom.name
+                val press = remember { MutableInteractionSource() }
+                val pressScale = pressedScale(press)
 
                 Column(
                     modifier = Modifier
@@ -363,13 +372,14 @@ internal fun RomCarousel(
                         Modifier
                             .size(tile)
                             .graphicsLayer {
-                                scaleX = zoom
-                                scaleY = zoom
+                                scaleX = zoom * pressScale.value
+                                scaleY = zoom * pressScale.value
                                 transformOrigin = TransformOrigin.Center
                             }
                             .clip(RoundedCornerShape(lerp(36.dp, tile / 2, progress)))
                             .background(color)
-                            .clickable(interactionSource = null, indication = null) {
+                            .clickable(interactionSource = press, indication = null) {
+                                ConsoleSounds.click()
                                 // Primer toque: elegir. Segundo toque: jugar
                                 if (compact || isSelected) onRomSelected(rom) else selected = rom.uri.toString()
                             },
@@ -427,7 +437,7 @@ internal fun RomCarousel(
                                         .size(width = 72.dp, height = 40.dp)
                                         .clip(CircleShape)
                                         .background(color)
-                                        .clickable(interactionSource = null, indication = null) { onConfigClick(rom) },
+                                        .clickable(interactionSource = null, indication = null) { ConsoleSounds.click(); onConfigClick(rom) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -485,14 +495,17 @@ internal fun RomStack(
             LaunchedEffect(rom.hashCode()) {
                 romIcon = retrieveTitleIcon(rom)
             }
+            val press = remember { MutableInteractionSource() }
+            val pressScale = pressedScale(press)
 
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(height)
+                    .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
                     .maskClip(RoundedCornerShape(32.dp))
                     .background(color)
-                    .clickable(interactionSource = null, indication = null) { onRomSelected(rom) },
+                    .clickable(interactionSource = press, indication = null) { ConsoleSounds.click(); onRomSelected(rom) },
             ) {
                 Image(
                     modifier = Modifier
@@ -542,7 +555,7 @@ internal fun RomStack(
                             .padding(14.dp)
                             .size(40.dp)
                             .background(MaterialTheme.colors.surface, CircleShape),
-                        onClick = { onConfigClick(rom) },
+                        onClick = { ConsoleSounds.click(); onConfigClick(rom) },
                     ) {
                         Icon(
                             Icons.Rounded.Settings,
@@ -554,6 +567,17 @@ internal fun RomStack(
             }
         }
     }
+}
+
+/** Las tarjetas se hunden un poco mientras se tocan y regresan con un resorte. */
+@Composable
+private fun pressedScale(source: MutableInteractionSource): androidx.compose.runtime.State<Float> {
+    val pressed by source.collectIsPressedAsState()
+    return animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "presion",
+    )
 }
 
 @Composable

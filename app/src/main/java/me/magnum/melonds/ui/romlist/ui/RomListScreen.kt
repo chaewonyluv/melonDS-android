@@ -1,6 +1,13 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import me.magnum.melonds.ui.emulator.DsSkinBackground
+import me.magnum.melonds.ui.theme.ConsoleSounds
+import me.magnum.melonds.ui.theme.DarkMelonColors
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -58,6 +65,7 @@ import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LocalContentAlpha
+import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
@@ -113,31 +121,11 @@ fun RomListScreen(
     onNavigateToDsiWareManager: () -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
 ) {
-    var isSearchActive by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     // La vista de cuadricula se quito
     val gridView = false
-
-    BackHandler(isSearchActive) {
-        isSearchActive = false
-        searchQuery = ""
-        onSearchQueryChange(null)
-    }
-
-    // Cierra el teclado en cuanto se sale de la busqueda, sin esperar a que termine la animacion
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    var wasSearching by remember { mutableStateOf(false) }
-    LaunchedEffect(isSearchActive) {
-        if (!isSearchActive && wasSearching) {
-            focusManager.clearFocus()
-            keyboard?.hide()
-        }
-        wasSearching = isSearchActive
-    }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val dark = isSystemInDarkTheme()
@@ -145,7 +133,7 @@ fun RomListScreen(
     SideEffect {
         (view.context as? Activity)?.window?.let {
             val controller = WindowCompat.getInsetsController(it, view)
-            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightStatusBars = !dark && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
             // Landscape shows its own clock and battery, so hide the system status bar there
             if (landscape) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -156,11 +144,11 @@ fun RomListScreen(
         }
     }
 
-    // En modo oscuro el menu usa los mismos azules que la skin del juego
-    val skin = dark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // El menu usa siempre el fondo y los colores de la skin del juego
+    val skin = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colors = if (skin) {
         val deep = colorResource(android.R.color.system_accent1_900)
-        MaterialTheme.colors.copy(
+        DarkMelonColors.copy(
             surface = deep,
             background = deep,
             onSurface = colorResource(android.R.color.system_accent1_50),
@@ -169,20 +157,25 @@ fun RomListScreen(
     } else {
         MaterialTheme.colors
     }
-    val backdrop = if (skin) {
-        Brush.verticalGradient(
-            listOf(colorResource(android.R.color.system_accent1_900), colorResource(android.R.color.system_accent1_800)),
-        )
-    } else {
-        Brush.verticalGradient(listOf(MaterialTheme.colors.surface, MaterialTheme.colors.surface))
+
+    // El menu aparece suavemente cuando termina el saludo
+    var showSplash by remember { mutableStateOf(splashPending && skin) }
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(showSplash) {
+        if (!showSplash) entrance.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 120f))
     }
 
     MaterialTheme(colors = colors) {
-    Box(Modifier.fillMaxSize().background(backdrop)) {
-    ExpressiveBackground()
+    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+    Box(Modifier.fillMaxSize().background(colors.surface)) {
+    SkinBackground()
 
     Scaffold(
-        modifier = Modifier.onPreviewKeyEvent {
+        modifier = Modifier.graphicsLayer {
+            alpha = entrance.value.coerceIn(0f, 1f)
+            translationY = (1f - entrance.value) * 32.dp.toPx()
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }.onPreviewKeyEvent {
             if (it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                 when (it.key) {
                     Key.Menu -> {
@@ -197,43 +190,20 @@ fun RomListScreen(
         },
         topBar = {
             Box(Modifier.statusBarsPadding()) {
-                AnimatedContent(
-                    targetState = isSearchActive,
-                    transitionSpec = {
-                        (fadeIn(tween(450, delayMillis = 80)) + slideInVertically(tween(450)) { -it / 3 }) togetherWith
-                            fadeOut(tween(200))
-                    },
-                    label = "barraSuperior",
-                ) { searching ->
-                    if (searching) {
-                        SearchTopBar(
-                            query = searchQuery,
-                            onQueryChange = { query ->
-                                searchQuery = query
-                                onSearchQueryChange(query)
-                            },
-                            onClose = {
-                                isSearchActive = false
-                                searchQuery = ""
-                                onSearchQueryChange(null)
-                            },
-                        )
-                    } else if (landscape) {
-                        LandscapeHeader()
-                    } else {
-                        RomListTopBar(
-                            gridView = gridView,
-                            onToggleView = {},
-                            showOverflowMenu = showOverflowMenu,
-                            onOverflowMenuChange = { showOverflowMenu = it },
-                            onSearchClick = { isSearchActive = true },
-                            onSortChange = onSortChange,
-                            onFirmwareBoot = onFirmwareBoot,
-                            onNavigateToDsiWareManager = onNavigateToDsiWareManager,
-                            onRefresh = onRefresh,
-                            onNavigateToSettings = onNavigateToSettings,
-                        )
-                    }
+                if (landscape) {
+                    LandscapeHeader()
+                } else {
+                    RomListTopBar(
+                        gridView = gridView,
+                        onToggleView = {},
+                        showOverflowMenu = showOverflowMenu,
+                        onOverflowMenuChange = { showOverflowMenu = it },
+                        onSortChange = onSortChange,
+                        onFirmwareBoot = onFirmwareBoot,
+                        onNavigateToDsiWareManager = onNavigateToDsiWareManager,
+                        onRefresh = onRefresh,
+                        onNavigateToSettings = onNavigateToSettings,
+                    )
                 }
             }
         },
@@ -241,11 +211,7 @@ fun RomListScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         if (landscape) {
-            val bottomSpace by animateDpAsState(
-                targetValue = if (isSearchActive) 0.dp else 56.dp,
-                animationSpec = spring(stiffness = 220f),
-                label = "espacioCapsula",
-            )
+            val bottomSpace = 56.dp
             Box(
                 Modifier
                     .fillMaxSize()
@@ -258,76 +224,32 @@ fun RomListScreen(
                         onDirectorySelected = onDirectorySelected,
                     )
                 } else if (roms != null) {
-                    // Al buscar sin escribir nada, primero salen los juegos jugados recientemente
-                    val shown = if (isSearchActive && searchQuery.isBlank()) {
-                        roms.sortedByDescending { it.lastPlayed?.time ?: 0L }
-                    } else {
-                        roms
-                    }
-                    if (shown.isEmpty()) {
+                    if (roms.isEmpty()) {
                         Text(
                             text = stringResource(R.string.no_roms_found),
                             modifier = Modifier.align(Alignment.Center),
                             color = MaterialTheme.colors.onSurface,
                         )
                     } else {
-                        val color = cardColor().copy(alpha = 0.9f)
-                        AnimatedContent(
-                            targetState = isSearchActive,
-                            transitionSpec = {
-                                (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 8 }) togetherWith fadeOut(tween(150))
-                            },
-                            label = "carruselOLista",
-                        ) { searching ->
-                            if (searching) {
-                                // Al buscar, los juegos salen como lista de capsulas en dos columnas
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(2),
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    items(items = shown, key = { it.uri.toString() }) { rom ->
-                                        RomCard(
-                                            modifier = Modifier.animateItem(),
-                                            rom = rom,
-                                            color = color,
-                                            grid = false,
-                                            first = false,
-                                            last = false,
-                                            onClick = { onRomSelected(rom) },
-                                            onConfigClick = { onRomConfigClick(rom) },
-                                            retrieveTitleIcon = { retrieveRomIcon(rom) },
-                                        )
-                                    }
-                                }
-                            } else {
-                                RomCarousel(
-                                    modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
-                                    roms = shown,
-                                    compact = false,
-                                    color = color,
-                                    onRomSelected = onRomSelected,
-                                    onConfigClick = onRomConfigClick,
-                                    retrieveTitleIcon = retrieveRomIcon,
-                                )
-                            }
-                        }
+                        RomCarousel(
+                            modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                            roms = roms,
+                            compact = false,
+                            color = cardColor().copy(alpha = 0.9f),
+                            onRomSelected = onRomSelected,
+                            onConfigClick = onRomConfigClick,
+                            retrieveTitleIcon = retrieveRomIcon,
+                        )
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = !isSearchActive,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                    enter = fadeIn(tween(450, delayMillis = 120)) + slideInVertically(spring(stiffness = 220f)) { it },
-                    exit = fadeOut(tween(200)) + slideOutVertically(tween(300)) { it },
-                ) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
                     ActionPill(
                         gridView = gridView,
                         showViewToggle = false,
                         onToggleView = {},
                         showOverflowMenu = showOverflowMenu,
                         onOverflowMenuChange = { showOverflowMenu = it },
-                        onSearchClick = { isSearchActive = true },
                         onSortChange = onSortChange,
                         onFirmwareBoot = onFirmwareBoot,
                         onNavigateToDsiWareManager = onNavigateToDsiWareManager,
@@ -345,7 +267,7 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding()),
                 grid = gridView,
-                header = if (!gridView && !isSearchActive && !roms.isNullOrEmpty()) {
+                header = if (!gridView && !roms.isNullOrEmpty()) {
                     {
                         // Los ultimos jugados van primero en el carrusel
                         val recent = roms.sortedByDescending { it.lastPlayed?.time ?: 0L }.take(10)
@@ -384,6 +306,10 @@ fun RomListScreen(
             )
         }
     }
+    if (showSplash) {
+        ExpressiveSplash(onFinished = { showSplash = false })
+    }
+    }
     }
     }
 }
@@ -397,104 +323,22 @@ private fun SectionTitle(text: String) {
     )
 }
 
-private class Particle(val x: Float, val y: Float, val seed: Float)
-
+/** El mismo fondo animado de la skin del juego, sin los marcos de las pantallas. */
 @Composable
-private fun ExpressiveBackground() {
+private fun SkinBackground() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val context = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> null
-        isSystemInDarkTheme() -> dynamicDarkColorScheme(context)
-        else -> dynamicLightColorScheme(context)
-    }
-    val skin = scheme != null && isSystemInDarkTheme()
-    val primary = if (skin) colorResource(android.R.color.system_accent1_300) else scheme?.primary ?: MaterialTheme.colors.secondary
-    val tertiary = if (skin) colorResource(android.R.color.system_accent3_200) else scheme?.tertiary ?: primary
-    val secondary = if (skin) colorResource(android.R.color.system_accent1_500) else scheme?.secondary ?: primary
-
-    val time = remember { mutableFloatStateOf(0f) }
+    val background = remember { DsSkinBackground(context) }
+    val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
         while (true) {
-            withFrameNanos { time.floatValue = (it - start) / 1_000_000_000f }
+            withFrameNanos { frame.longValue = it }
         }
     }
-    val particles = remember {
-        val random = Random(7)
-        List(30) { Particle(random.nextFloat(), random.nextFloat(), random.nextFloat()) }
-    }
-    val path = remember { Path() }
-
-    // Dot pattern, drawn apart so it is not redrawn on every frame
     Canvas(Modifier.fillMaxSize()) {
-        val step = 26.dp.toPx()
-        var row = 0
-        var y = step / 2
-        while (y < size.height) {
-            var x = if (row % 2 == 0) step / 2 else step
-            while (x < size.width) {
-                drawCircle(primary.copy(alpha = 0.10f), 1.6.dp.toPx(), Offset(x, y))
-                x += step
-            }
-            y += step
-            row++
-        }
-    }
-
-    Canvas(Modifier.fillMaxSize()) {
-        val t = time.floatValue
-        val unit = size.minDimension
-
-        fun glow(color: Color, center: Offset, radius: Float) {
-            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), center, radius), radius, center)
-        }
-
-        fun wavy(center: Offset, radius: Float, waves: Int, rotation: Float) {
-            path.rewind()
-            for (i in 0..120) {
-                val angle = i / 120f * 2f * PI.toFloat()
-                val r = radius * (1f + 0.09f * sin(angle * waves))
-                val x = center.x + r * cos(angle + rotation)
-                val y = center.y + r * sin(angle + rotation)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            path.close()
-        }
-
-        // Soft blurred lights
-        glow(primary, Offset(size.width * (0.15f + 0.08f * sin(t * 0.21f)), size.height * 0.22f), unit * 0.65f)
-        glow(tertiary, Offset(size.width * 0.88f, size.height * (0.68f + 0.08f * cos(t * 0.17f))), unit * 0.75f)
-        glow(secondary, Offset(size.width * (0.45f + 0.15f * cos(t * 0.13f)), size.height * 1.02f), unit * 0.55f)
-
-        // Material 3 Expressive shapes, slowly rotating
-        wavy(Offset(size.width * 0.96f, size.height * 0.10f), unit * 0.26f, 9, t * 0.10f)
-        drawPath(path, tertiary.copy(alpha = 0.18f))
-        wavy(Offset(size.width * 0.04f, size.height * 0.86f), unit * 0.32f, 12, -t * 0.08f)
-        drawPath(path, primary.copy(alpha = 0.16f))
-        wavy(Offset(size.width * 0.72f, size.height * 0.92f), unit * 0.13f, 7, t * 0.18f)
-        drawPath(path, secondary.copy(alpha = 0.35f), style = Stroke(3.dp.toPx()))
-
-        // Floating particles
-        particles.forEachIndexed { index, p ->
-            val rise = (p.y - t * (0.012f + 0.025f * p.seed)) % 1f
-            val y = (if (rise < 0f) rise + 1f else rise) * size.height
-            val x = (p.x + 0.02f * sin(t * 0.5f + p.seed * 6f)) * size.width
-            val radius = (2f + 4f * p.seed).dp.toPx()
-            val alpha = 0.25f + 0.25f * (0.5f + 0.5f * sin(t * 1.3f + p.seed * 20f))
-            if (index % 4 == 0) {
-                val big = radius * 1.8f
-                val small = radius * 0.4f
-                path.rewind()
-                path.moveTo(x, y - big)
-                path.quadraticTo(x + small, y - small, x + big, y)
-                path.quadraticTo(x + small, y + small, x, y + big)
-                path.quadraticTo(x - small, y + small, x - big, y)
-                path.quadraticTo(x - small, y - small, x, y - big)
-                path.close()
-                drawPath(path, tertiary.copy(alpha = alpha + 0.2f))
-            } else {
-                drawCircle(primary.copy(alpha = alpha), radius * 0.7f, Offset(x, y))
-            }
+        frame.longValue // vuelve a dibujar en cada cuadro
+        drawIntoCanvas {
+            background.draw(it.nativeCanvas, size.width.toInt(), size.height.toInt(), emptyList())
         }
     }
 }
@@ -502,14 +346,9 @@ private fun ExpressiveBackground() {
 @Composable
 private fun cardColor(): Color {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return MaterialTheme.colors.background
-    val context = LocalContext.current
     // El mismo cristal azul de los botones de la skin
-    return if (isSystemInDarkTheme()) {
-        colorResource(android.R.color.system_accent1_300).copy(alpha = 0.24f)
-            .compositeOver(colorResource(android.R.color.system_accent1_800))
-    } else {
-        dynamicLightColorScheme(context).surfaceBright
-    }
+    return colorResource(android.R.color.system_accent1_300).copy(alpha = 0.24f)
+        .compositeOver(colorResource(android.R.color.system_accent1_800))
 }
 
 private class MenuEntry(val text: String, val icon: ImageVector, val onClick: () -> Unit)
@@ -538,6 +377,7 @@ private fun PillMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<Men
                         .clip(RoundedCornerShape(top, top, bottom, bottom))
                         .background(cardColor())
                         .clickable {
+                            ConsoleSounds.click()
                             onDismiss()
                             entry.onClick()
                         }
@@ -568,7 +408,6 @@ private fun RomListTopBar(
     onToggleView: () -> Unit,
     showOverflowMenu: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
-    onSearchClick: () -> Unit,
     onSortChange: (SortingMode) -> Unit,
     onFirmwareBoot: (ConsoleType) -> Unit,
     onNavigateToDsiWareManager: () -> Unit,
@@ -577,7 +416,7 @@ private fun RomListTopBar(
 ) {
     TopAppBar(
         title = {
-            Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
+            Text("Expressive DS", fontWeight = FontWeight.Bold)
         },
         backgroundColor = Color.Transparent,
         contentColor = MaterialTheme.colors.onSurface,
@@ -590,7 +429,6 @@ private fun RomListTopBar(
                     onToggleView = onToggleView,
                     showOverflowMenu = showOverflowMenu,
                     onOverflowMenuChange = onOverflowMenuChange,
-                    onSearchClick = onSearchClick,
                     onSortChange = onSortChange,
                     onFirmwareBoot = onFirmwareBoot,
                     onNavigateToDsiWareManager = onNavigateToDsiWareManager,
@@ -610,7 +448,6 @@ private fun ActionPill(
     onToggleView: () -> Unit,
     showOverflowMenu: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
-    onSearchClick: () -> Unit,
     onSortChange: (SortingMode) -> Unit,
     onFirmwareBoot: (ConsoleType) -> Unit,
     onNavigateToDsiWareManager: () -> Unit,
@@ -620,7 +457,7 @@ private fun ActionPill(
     var showSortMenu by remember { mutableStateOf(false) }
     var showFirmwareMenu by remember { mutableStateOf(false) }
 
-    val actionFocusRequesters = remember { List(4) { FocusRequester() } }
+    val actionFocusRequesters = remember { List(3) { FocusRequester() } }
     var lastFocusedActionIndex by rememberSaveable { mutableIntStateOf(-1) }
 
     fun actionModifier(index: Int) = Modifier
@@ -633,15 +470,11 @@ private fun ActionPill(
             .background(cardColor().copy(alpha = 0.85f), CircleShape)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
-                    actionFocusRequesters[lastFocusedActionIndex.coerceAtLeast(0)].requestFocus()
+                    actionFocusRequesters[lastFocusedActionIndex.coerceIn(0, 2)].requestFocus()
                 }
             }
             .focusable(),
     ) {
-        IconButton(modifier = actionModifier(0), onClick = onSearchClick) {
-            Icon(Icons.Default.Search, stringResource(R.string.action_search_roms))
-        }
-
         if (showViewToggle) IconButton(onClick = onToggleView) {
             Icon(
                 imageVector = if (gridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
@@ -650,7 +483,7 @@ private fun ActionPill(
         }
 
         Box {
-            IconButton(modifier = actionModifier(1), onClick = { showSortMenu = true }) {
+            IconButton(modifier = actionModifier(0), onClick = { ConsoleSounds.click(); showSortMenu = true }) {
                 Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.action_sort_roms))
             }
             PillMenu(
@@ -668,7 +501,7 @@ private fun ActionPill(
         }
 
         Box {
-            IconButton(modifier = actionModifier(2), onClick = { showFirmwareMenu = true }) {
+            IconButton(modifier = actionModifier(1), onClick = { ConsoleSounds.click(); showFirmwareMenu = true }) {
                 Icon(painterResource(R.drawable.ic_firmware), stringResource(R.string.action_boot_firmware))
             }
             PillMenu(
@@ -686,7 +519,7 @@ private fun ActionPill(
         }
 
         Box {
-            IconButton(modifier = actionModifier(3), onClick = { onOverflowMenuChange(true) }) {
+            IconButton(modifier = actionModifier(2), onClick = { ConsoleSounds.click(); onOverflowMenuChange(true) }) {
                 Icon(Icons.Default.MoreVert, contentDescription = null)
             }
             PillMenu(
@@ -696,6 +529,12 @@ private fun ActionPill(
                     MenuEntry(stringResource(R.string.dsiware_manager), Icons.Default.Apps, onNavigateToDsiWareManager),
                     MenuEntry(stringResource(R.string.action_refresh_rom_list), Icons.Default.Refresh, onRefresh),
                     MenuEntry(stringResource(R.string.settings), Icons.Default.Settings, onNavigateToSettings),
+                    MenuEntry(if (ConsoleSounds.musicEnabled) "Quitar música" else "Poner música", Icons.Default.MusicNote) {
+                        ConsoleSounds.toggleMusic()
+                    },
+                    MenuEntry(if (ConsoleSounds.soundsEnabled) "Quitar sonidos" else "Poner sonidos", Icons.Default.VolumeUp) {
+                        ConsoleSounds.toggleSounds()
+                    },
                 ),
             )
         }
@@ -732,7 +571,7 @@ private fun LandscapeHeader() {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = stringResource(R.string.app_name),
+            text = "Expressive DS",
             style = MaterialTheme.typography.h6,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colors.onSurface,
@@ -751,48 +590,5 @@ private fun LandscapeHeader() {
             )
             Text("$battery%", fontWeight = FontWeight.Bold, color = MaterialTheme.colors.onSurface)
         }
-    }
-}
-
-@Composable
-private fun SearchTopBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    TopAppBar(
-        backgroundColor = Color.Transparent,
-        contentColor = MaterialTheme.colors.onSurface,
-        elevation = 0.dp,
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-    ) {
-        TextField(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focusRequester),
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text(stringResource(R.string.hint_search_roms)) },
-            leadingIcon = {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, stringResource(R.string.close))
-                }
-            },
-            singleLine = true,
-            shape = CircleShape,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
-            colors = TextFieldDefaults.textFieldColors(
-                textColor = MaterialTheme.colors.onSurface,
-                backgroundColor = cardColor(),
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-        )
     }
 }
