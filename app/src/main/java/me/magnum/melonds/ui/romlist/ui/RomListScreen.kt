@@ -456,6 +456,10 @@ private fun ActionPill(
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     var showFirmwareMenu by remember { mutableStateOf(false) }
+    var showSoundSheet by remember { mutableStateOf(false) }
+    if (showSoundSheet) {
+        SoundSheet(onDismiss = { showSoundSheet = false })
+    }
 
     val actionFocusRequesters = remember { List(3) { FocusRequester() } }
     var lastFocusedActionIndex by rememberSaveable { mutableIntStateOf(-1) }
@@ -529,12 +533,7 @@ private fun ActionPill(
                     MenuEntry(stringResource(R.string.dsiware_manager), Icons.Default.Apps, onNavigateToDsiWareManager),
                     MenuEntry(stringResource(R.string.action_refresh_rom_list), Icons.Default.Refresh, onRefresh),
                     MenuEntry(stringResource(R.string.settings), Icons.Default.Settings, onNavigateToSettings),
-                    MenuEntry(if (ConsoleSounds.musicEnabled) "Quitar música" else "Poner música", Icons.Default.MusicNote) {
-                        ConsoleSounds.toggleMusic()
-                    },
-                    MenuEntry(if (ConsoleSounds.soundsEnabled) "Quitar sonidos" else "Poner sonidos", Icons.Default.VolumeUp) {
-                        ConsoleSounds.toggleSounds()
-                    },
+                    MenuEntry("Sonido", Icons.Default.VolumeUp) { showSoundSheet = true },
                 ),
             )
         }
