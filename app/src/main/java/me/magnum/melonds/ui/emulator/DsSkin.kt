@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator
 
+import me.magnum.melonds.ui.theme.VividColors
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -29,14 +30,14 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Colores de la skin, tomados de la paleta del sistema en Android 12 o superior. */
-private class SkinColors(context: Context) {
+private class SkinColors(context: Context, solid: Boolean = false) {
     private val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val backgroundTop = if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(12, 16, 68)
-    val backgroundBottom = if (dynamic) context.getColor(android.R.color.system_accent1_800) else Color.rgb(30, 36, 110)
-    val blob = if (dynamic) context.getColor(android.R.color.system_accent1_500) else Color.rgb(90, 100, 200)
-    val blobAlt = if (dynamic) context.getColor(android.R.color.system_accent3_500) else Color.rgb(140, 90, 180)
-    val glass = if (dynamic) context.getColor(android.R.color.system_accent1_300) else Color.rgb(140, 140, 220)
+    val backgroundTop = if (dynamic && solid) VividColors.background(context) else if (dynamic) context.getColor(android.R.color.system_accent1_900) else Color.rgb(12, 16, 68)
+    val backgroundBottom = if (dynamic && solid) VividColors.background(context) else if (dynamic) context.getColor(android.R.color.system_accent1_800) else Color.rgb(30, 36, 110)
+    val blob = if (dynamic && solid) VividColors.shape(context) else if (dynamic) context.getColor(android.R.color.system_accent1_500) else Color.rgb(90, 100, 200)
+    val blobAlt = if (dynamic && solid) context.getColor(android.R.color.system_accent3_700) else if (dynamic) context.getColor(android.R.color.system_accent3_500) else Color.rgb(140, 90, 180)
+    val glass = if (dynamic && solid) VividColors.light(context) else if (dynamic) context.getColor(android.R.color.system_accent1_300) else Color.rgb(140, 140, 220)
     val label = if (dynamic) context.getColor(android.R.color.system_accent1_100) else Color.rgb(205, 200, 255)
     val sparkle = if (dynamic) context.getColor(android.R.color.system_accent3_200) else Color.rgb(200, 150, 240)
 }
@@ -46,10 +47,10 @@ private fun withAlpha(color: Int, alpha: Int) = Color.argb(alpha, Color.red(colo
 private class Particle(val x: Float, val y: Float, val seed: Float)
 
 /** Fondo de la skin: formas suaves, puntos, marcos de las pantallas y particulas flotantes. */
-class DsSkinBackground(context: Context) {
+class DsSkinBackground(context: Context, private val solid: Boolean = false) {
 
     private val density = context.resources.displayMetrics.density
-    private val colors = SkinColors(context)
+    private val colors = SkinColors(context, solid)
     private val particles = Random(11).let { random -> List(26) { Particle(random.nextFloat(), random.nextFloat(), random.nextFloat()) } }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -60,6 +61,9 @@ class DsSkinBackground(context: Context) {
     private var cacheKey = ""
 
     private fun dp(value: Float) = value * density
+
+    /** En el menu principal todo es de color solido, sin transparencias. */
+    private fun tint(color: Int, alpha: Int) = withAlpha(color, if (solid) 255 else alpha)
 
     fun draw(canvas: Canvas, width: Int, height: Int, screens: List<Rect>) {
         if (width <= 0 || height <= 0) return
@@ -101,8 +105,10 @@ class DsSkinBackground(context: Context) {
         canvas.drawRect(0f, 0f, w, h, paint)
 
         val size = min(w, h)
-        paint.shader = RadialGradient(0f, h * 0.32f, size * 0.8f, withAlpha(colors.blob, 70), withAlpha(colors.blob, 0), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, paint)
+        if (!solid) {
+            paint.shader = RadialGradient(0f, h * 0.32f, size * 0.8f, withAlpha(colors.blob, 70), withAlpha(colors.blob, 0), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, w, h, paint)
+        }
         paint.shader = null
 
         drawDots(canvas, w, h)
@@ -138,7 +144,7 @@ class DsSkinBackground(context: Context) {
 
         fun shape(color: Int, alpha: Int) {
             paint.style = Paint.Style.FILL
-            paint.color = withAlpha(color, alpha)
+            paint.color = tint(color, alpha)
             canvas.drawPath(path, paint)
         }
 
@@ -154,7 +160,7 @@ class DsSkinBackground(context: Context) {
         wavy(w * 0.80f, h * 0.98f, unit * 0.15f, 7, t * 0.20f)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(3f)
-        paint.color = withAlpha(colors.sparkle, 80)
+        paint.color = tint(colors.sparkle, 80)
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.FILL
     }
@@ -174,8 +180,9 @@ class DsSkinBackground(context: Context) {
             val drift = (random.nextFloat() - 0.5f) * w * 0.25f
             val x = startX + drift * progress
             val y = startY - h * 0.14f * progress
-            val radius = dp(6f + 4f * random.nextFloat())
             val fade = sin(progress * PI.toFloat())
+            // Solidas: en vez de desvanecerse, crecen y se encogen
+            val radius = dp(6f + 4f * random.nextFloat()) * if (solid) fade else 1f
 
             path.rewind()
             for (i in 0 until 10) {
@@ -186,14 +193,14 @@ class DsSkinBackground(context: Context) {
                 if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
             path.close()
-            paint.color = withAlpha(if (slot % 2 == 0) colors.sparkle else colors.label, (230 * fade).toInt())
+            paint.color = tint(if (slot % 2 == 0) colors.sparkle else colors.label, (230 * fade).toInt())
             canvas.drawPath(path, paint)
         }
     }
 
     private fun drawDots(canvas: Canvas, w: Float, h: Float) {
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(colors.glass, 55)
+        paint.color = tint(if (solid) colors.blob else colors.glass, 55)
         val step = dp(28f)
         var row = 0
         var y = step / 2f
@@ -241,10 +248,10 @@ class DsSkinBackground(context: Context) {
                 path.quadTo(x - small, y + small, x - big, y)
                 path.quadTo(x - small, y - small, x, y - big)
                 path.close()
-                paint.color = withAlpha(colors.sparkle, (130 + 100 * twinkle).toInt())
+                paint.color = tint(colors.sparkle, (130 + 100 * twinkle).toInt())
                 canvas.drawPath(path, paint)
             } else {
-                paint.color = withAlpha(colors.glass, (80 + 90 * twinkle).toInt())
+                paint.color = tint(colors.glass, (80 + 90 * twinkle).toInt())
                 canvas.drawCircle(x, y, dp(1.5f + 2.5f * p.seed), paint)
             }
         }
