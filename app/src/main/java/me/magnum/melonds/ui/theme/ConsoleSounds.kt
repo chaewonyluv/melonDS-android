@@ -9,10 +9,12 @@ import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.concurrent.thread
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
@@ -27,6 +29,10 @@ object ConsoleSounds {
         private set
     var musicEnabled by mutableStateOf(true)
         private set
+    var soundsVolume by mutableFloatStateOf(0.8f)
+        private set
+    var musicVolume by mutableFloatStateOf(0.6f)
+        private set
 
     private var preferences: SharedPreferences? = null
     private var audioManager: AudioManager? = null
@@ -36,6 +42,7 @@ object ConsoleSounds {
     private var musicWanted = false
     private var musicLoading = false
     private val handler = Handler(Looper.getMainLooper())
+    private val retryMusic = Runnable { if (musicWanted) startMusic() }
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences("mi_app", Context.MODE_PRIVATE)
@@ -43,33 +50,46 @@ object ConsoleSounds {
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         soundsEnabled = prefs.getBoolean("sonidos", true)
         musicEnabled = prefs.getBoolean("musica", true)
+        soundsVolume = prefs.getFloat("volumen_sonidos", 0.8f)
+        musicVolume = prefs.getFloat("volumen_musica", 0.6f)
     }
 
-    fun toggleSounds() {
-        soundsEnabled = !soundsEnabled
-        preferences?.edit()?.putBoolean("sonidos", soundsEnabled)?.apply()
+    fun changeSounds(enabled: Boolean) {
+        soundsEnabled = enabled
+        preferences?.edit()?.putBoolean("sonidos", enabled)?.apply()
         click()
     }
 
-    fun toggleMusic() {
-        musicEnabled = !musicEnabled
-        preferences?.edit()?.putBoolean("musica", musicEnabled)?.apply()
-        if (musicEnabled) startMusic(requested = true) else pauseMusic()
+    fun changeMusic(enabled: Boolean) {
+        musicEnabled = enabled
+        preferences?.edit()?.putBoolean("musica", enabled)?.apply()
+        if (enabled) startMusic(requested = true) else pauseMusic()
     }
 
-    /** Con el telefono en silencio o vibracion la app no hace ruido. */
-    private fun isSilenced() = audioManager?.ringerMode != AudioManager.RINGER_MODE_NORMAL
+    fun changeSoundsVolume(volume: Float) {
+        soundsVolume = volume
+        preferences?.edit()?.putFloat("volumen_sonidos", volume)?.apply()
+    }
+
+    fun changeMusicVolume(volume: Float) {
+        musicVolume = volume
+        preferences?.edit()?.putFloat("volumen_musica", volume)?.apply()
+        runCatching { musicTrack?.setVolume(volume) }
+    }
+
+    /** El volumen multimedia del telefono esta en cero. */
+    fun isPhoneMuted() = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
 
     fun click() {
-        if (!soundsEnabled || isSilenced()) return
+        if (!soundsEnabled) return
         val track = clickTrack ?: createTrack(clickSamples()).also { clickTrack = it }
-        replay(track, 0.5f)
+        replay(track, soundsVolume)
     }
 
     fun chime() {
-        if (!soundsEnabled || isSilenced()) return
+        if (!soundsEnabled) return
         val track = chimeTrack ?: createTrack(chimeSamples()).also { chimeTrack = it }
-        replay(track, 0.6f)
+        replay(track, soundsVolume)
     }
 
     private fun replay(track: AudioTrack?, volume: Float) {
@@ -84,16 +104,26 @@ object ConsoleSounds {
 
     fun startMusic(requested: Boolean = false) {
         musicWanted = true
-        if (!musicEnabled || isSilenced()) return
+        handler.removeCallbacks(retryMusic)
+        if (!musicEnabled) return
         val ready = musicTrack
         if (ready != null) {
             if (requested || ready.playState == AudioTrack.PLAYSTATE_PLAYING || audioManager?.isMusicActive != true) {
-                runCatching { ready.play() }
+                runCatching {
+                    ready.setVolume(musicVolume)
+                    ready.play()
+                }
+            } else {
+                handler.postDelayed(retryMusic, 2000)
             }
             return
         }
-        // Si ya suena musica de otra app, no se encima
-        if (musicLoading || (!requested && audioManager?.isMusicActive == true)) return
+        if (musicLoading) return
+        // Si suena otra app no se encima; se vuelve a intentar en un momento
+        if (!requested && audioManager?.isMusicActive == true) {
+            handler.postDelayed(retryMusic, 2000)
+            return
+        }
         musicLoading = true
         thread {
             val samples = musicSamples()
@@ -102,7 +132,7 @@ object ConsoleSounds {
                 val track = createTrack(samples) ?: return@post
                 runCatching {
                     track.setLoopPoints(0, samples.size, -1)
-                    track.setVolume(0.22f)
+                    track.setVolume(musicVolume)
                     musicTrack = track
                     if (musicWanted && musicEnabled) track.play()
                 }
@@ -112,6 +142,7 @@ object ConsoleSounds {
 
     fun pauseMusic() {
         musicWanted = false
+        handler.removeCallbacks(retryMusic)
         runCatching { musicTrack?.pause() }
     }
 
@@ -151,15 +182,17 @@ object ConsoleSounds {
         }
     }
 
-    private fun toPcm(source: FloatArray) = ShortArray(source.size) {
-        (source[it].coerceIn(-1f, 1f) * 32000f).toInt().toShort()
+    private fun toPcm(source: FloatArray, level: Float): ShortArray {
+        var peak = 0.001f
+        source.forEach { if (abs(it) > peak) peak = abs(it) }
+        return ShortArray(source.size) { (source[it] / peak * level * 32000f).toInt().toShort() }
     }
 
     private fun clickSamples(): ShortArray {
         val buffer = FloatArray((0.16f * RATE).toInt())
         addNote(buffer, 0f, 0.07f, 88, 0.35f, 0.003f, 45f)
         addNote(buffer, 0.045f, 0.11f, 95, 0.3f, 0.003f, 35f)
-        return toPcm(buffer)
+        return toPcm(buffer, 0.7f)
     }
 
     private fun chimeSamples(): ShortArray {
@@ -167,7 +200,7 @@ object ConsoleSounds {
         listOf(72, 76, 79, 84).forEachIndexed { index, note ->
             addNote(buffer, index * 0.11f, 1.1f, note, 0.2f, 0.008f, 3.5f)
         }
-        return toPcm(buffer)
+        return toPcm(buffer, 0.65f)
     }
 
     private fun musicSamples(): ShortArray {
@@ -194,6 +227,6 @@ object ConsoleSounds {
                 if (note != 0) addNote(buffer, start + step * beat, 1.6f, note, 0.11f, 0.01f, 3f)
             }
         }
-        return toPcm(buffer)
+        return toPcm(buffer, 0.8f)
     }
 }
