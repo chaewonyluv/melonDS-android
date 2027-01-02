@@ -219,12 +219,11 @@ fun RomListScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = padding.calculateTopPadding())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                    .padding(top = padding.calculateTopPadding()),
             ) {
                 if (!hasSearchDirectories) {
                     NoSearchDirectoriesContent(
-                        modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                        modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = bottomSpace),
                         onDirectorySelected = onDirectorySelected,
                     )
                 } else if (roms != null) {
@@ -236,7 +235,7 @@ fun RomListScreen(
                         )
                     } else {
                         RomCarousel(
-                            modifier = Modifier.fillMaxSize().padding(bottom = bottomSpace),
+                            modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = bottomSpace),
                             roms = roms,
                             compact = false,
                             color = cardColor(),
@@ -247,7 +246,7 @@ fun RomListScreen(
                     }
                 }
 
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)) {
                     ActionPill(
                         gridView = gridView,
                         showViewToggle = false,

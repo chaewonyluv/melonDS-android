@@ -2,7 +2,9 @@ package me.magnum.melonds.ui.romlist.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -206,6 +208,7 @@ internal fun RomCard(
     if (grid) {
         Column(
             modifier = modifier
+                .then(reveal())
                 .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
                 .clip(RoundedCornerShape(24.dp))
                 .background(color)
@@ -230,6 +233,7 @@ internal fun RomCard(
     } else {
         Row(
             modifier = modifier
+                .then(reveal())
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 5.dp)
                 .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
@@ -349,6 +353,7 @@ internal fun RomCarousel(
 
                 Column(
                     modifier = Modifier
+                        .then(reveal())
                         .width(tile + lerp(0.dp, 12.dp, progress))
                         .graphicsLayer {
                             // La transparencia no usa una capa aparte, que recortaba en cuadrado la tarjeta al crecer
@@ -565,6 +570,25 @@ internal fun RomStack(
                 }
             }
         }
+    }
+}
+
+/** Cada juego aparece con un movimiento suave la primera vez que se ve. */
+@Composable
+private fun reveal(): Modifier {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        shown = true
+        progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 180f))
+    }
+    return Modifier.graphicsLayer {
+        val value = progress.value
+        alpha = value.coerceIn(0f, 1f)
+        scaleX = 0.9f + 0.1f * value
+        scaleY = 0.9f + 0.1f * value
+        translationY = (1f - value) * 28.dp.toPx()
+        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
 
