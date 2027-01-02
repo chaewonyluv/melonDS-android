@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="colorOnPrimary">@color/colorOnPrimary</item>
+        <item name="colorOnSecondary">@color/colorOnSecondary</item>
+        <item name="android:colorBackground">@color/colorBackground</item>
+        <item name="android:windowBackground">@color/colorBackground</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">@bool/lightNavigationBar</item>
+        <item name="toolbarNavigationButtonStyle">@style/Toolbar.Button.Navigation</item>
+        <item name="actionOverflowMenuStyle">@style/Menu.OverflowUnder</item>
+        <item name="preferenceTheme">@style/Preference</item>
+        <item name="alertDialogTheme">@style/MelonAviso</item>
+        <item name="android:windowAnimationStyle">@style/MelonAnimaciones</item>
+    </style>
+
+    <!-- Las pantallas cambian con un fundido suave -->
+    <style name="MelonAnimaciones" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:activityOpenExitAnimation">@android:anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@android:anim/fade_out</item>
+    </style>
+
+    <!-- Arranque liso, para que siga la animacion de Expressive DS -->
+    <style name="SplashTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@android:color/system_accent1_900</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+
+    <style name="MaterialDialog" parent="Theme.MaterialComponents.DayNight.Dialog">
+        <item name="colorPrimary">@color/colorAccent</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="android:colorBackground">@color/colorBackground</item>
+        <item name="colorSurface">@color/colorSurface</item>
+        <item name="alertDialogTheme">@style/MelonAviso</item>
+    </style>
+
+    <!-- Avisos y ventanas de opciones con estilo Material You -->
+    <style name="MelonAviso" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/melon_dialogo_fondo</item>
+        <item name="android:colorBackground">@android:color/system_neutral1_900</item>
+        <item name="colorPrimary">@android:color/system_accent1_200</item>
+        <item name="colorAccent">@android:color/system_accent1_200</item>
+        <item name="colorControlActivated">@android:color/system_accent1_200</item>
+        <item name="colorControlNormal">@android:color/system_neutral2_200</item>
+        <item name="android:textColorPrimary">@android:color/system_neutral1_50</item>
+        <item name="android:textColorSecondary">@android:color/system_neutral2_200</item>
+        <item name="textColorAlertDialogListItem">@android:color/system_neutral1_50</item>
+        <item name="buttonBarPositiveButtonStyle">@style/MelonAviso.BotonPrincipal</item>
+        <item name="buttonBarNegativeButtonStyle">@style/MelonAviso.Boton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/MelonAviso.Boton</item>
+    </style>
+
+    <style name="MelonAviso.Boton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:background">@drawable/melon_dialogo_boton</item>
+        <item name="android:textColor">@android:color/system_accent1_100</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+    </style>
+
+    <style name="MelonAviso.BotonPrincipal" parent="MelonAviso.Boton">
+        <item name="android:textColor">@android:color/system_accent1_200</item>
+    </style>
+</resources>
