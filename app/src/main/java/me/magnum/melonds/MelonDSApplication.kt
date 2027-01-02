@@ -21,6 +21,7 @@ import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.migrations.Migrator
 import me.magnum.melonds.ui.emulator.EmulatorActivity
+import me.magnum.melonds.ui.theme.AppThemes
 import me.magnum.melonds.ui.theme.ConsoleSounds
 import javax.inject.Inject
 
@@ -42,6 +43,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        AppThemes.init(this)
         setupMenuMusic()
         applyTheme()
         performMigrations()
