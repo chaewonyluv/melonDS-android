@@ -387,7 +387,8 @@ fun RomListScreen(
     }
     }
 }
-(text: String) {
+@Composable
+private fun SectionTitle(text: String) {
     Text(
         text = text,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
