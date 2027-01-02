@@ -19,10 +19,10 @@
 
     <!-- Las pantallas cambian con un fundido suave -->
     <style name="MelonAnimaciones" parent="@android:style/Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@android:anim/fade_in</item>
-        <item name="android:activityOpenExitAnimation">@android:anim/fade_out</item>
-        <item name="android:activityCloseEnterAnimation">@android:anim/fade_in</item>
-        <item name="android:activityCloseExitAnimation">@android:anim/fade_out</item>
+        <item name="android:activityOpenEnterAnimation">@anim/pantalla_entra</item>
+        <item name="android:activityOpenExitAnimation">@anim/pantalla_sale</item>
+        <item name="android:activityCloseEnterAnimation">@anim/pantalla_regresa</item>
+        <item name="android:activityCloseExitAnimation">@anim/pantalla_cierra</item>
     </style>
 
     <!-- Arranque liso, para que siga la animacion de Expressive DS -->
