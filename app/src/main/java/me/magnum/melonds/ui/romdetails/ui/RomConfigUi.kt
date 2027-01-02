@@ -28,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.dynamicDarkColorScheme
+import me.magnum.melonds.ui.theme.ConsoleSounds
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -287,7 +288,10 @@ private fun OptionCard(
             .padding(bottom = if (last) 16.dp else 3.dp)
             .clip(RoundedCornerShape(top, top, bottom, bottom))
             .background(romCardColor())
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                ConsoleSounds.click()
+                onClick()
+            }
             .heightIn(min = 76.dp)
             .padding(16.dp)
             .alpha(if (enabled) 1f else 0.4f),
