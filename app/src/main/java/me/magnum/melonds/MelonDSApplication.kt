@@ -2,6 +2,7 @@ package me.magnum.melonds
 
 import android.app.Activity
 import android.app.Application
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -56,6 +57,8 @@ class MelonDSApplication : Application(), Configuration.Provider {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 handler.removeCallbacks(pause)
+                // Las teclas de volumen ajustan el volumen multimedia
+                activity.volumeControlStream = AudioManager.STREAM_MUSIC
                 if (activity is EmulatorActivity) ConsoleSounds.pauseMusic() else ConsoleSounds.startMusic()
             }
 
