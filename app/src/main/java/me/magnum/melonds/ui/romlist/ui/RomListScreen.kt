@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import me.magnum.melonds.ui.emulator.DsSkinBackground
+import me.magnum.melonds.ui.theme.AppThemes
 import me.magnum.melonds.ui.theme.ConsoleSounds
 import me.magnum.melonds.ui.theme.DarkMelonColors
 import me.magnum.melonds.ui.theme.VividColors
@@ -331,7 +332,8 @@ private fun SectionTitle(text: String) {
 private fun SkinBackground() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val context = LocalContext.current
-    val background = remember { DsSkinBackground(context, solid = true) }
+    val theme = AppThemes.current
+    val background = remember(theme) { DsSkinBackground(context, solid = true) }
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -459,11 +461,15 @@ private fun ActionPill(
     var showSortMenu by remember { mutableStateOf(false) }
     var showFirmwareMenu by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
+    var showThemeSheet by remember { mutableStateOf(false) }
+    if (showThemeSheet) {
+        ThemeSheet(onDismiss = { showThemeSheet = false })
+    }
     if (showSoundSheet) {
         SoundSheet(onDismiss = { showSoundSheet = false })
     }
 
-    val actionFocusRequesters = remember { List(3) { FocusRequester() } }
+    val actionFocusRequesters = remember { List(4) { FocusRequester() } }
     var lastFocusedActionIndex by rememberSaveable { mutableIntStateOf(-1) }
 
     fun actionModifier(index: Int) = Modifier
@@ -476,7 +482,7 @@ private fun ActionPill(
             .background(cardColor(), CircleShape)
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
-                    actionFocusRequesters[lastFocusedActionIndex.coerceIn(0, 2)].requestFocus()
+                    actionFocusRequesters[lastFocusedActionIndex.coerceIn(0, 3)].requestFocus()
                 }
             }
             .focusable(),
@@ -524,8 +530,12 @@ private fun ActionPill(
             )
         }
 
+        IconButton(modifier = actionModifier(2), onClick = { ConsoleSounds.click(); showThemeSheet = true }) {
+            Icon(Icons.Default.Palette, contentDescription = "Temas")
+        }
+
         Box {
-            IconButton(modifier = actionModifier(2), onClick = { ConsoleSounds.click(); onOverflowMenuChange(true) }) {
+            IconButton(modifier = actionModifier(3), onClick = { ConsoleSounds.click(); onOverflowMenuChange(true) }) {
                 Icon(Icons.Default.MoreVert, contentDescription = null)
             }
             PillMenu(

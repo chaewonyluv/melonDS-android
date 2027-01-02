@@ -1,6 +1,5 @@
 package me.magnum.melonds.ui.romlist.ui
 
-import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,35 +23,23 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.magnum.melonds.ui.theme.AppThemes
 import me.magnum.melonds.ui.theme.ConsoleSounds
-import me.magnum.melonds.ui.theme.VividColors
 
 /** Panel para controlar los sonidos y la musica de la interfaz. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SoundSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        // Los mismos azules solidos del menu
-        dynamicDarkColorScheme(context).copy(
-            surfaceContainerLow = Color(VividColors.background(context)),
-            surfaceContainerHighest = Color(VividColors.card(context)),
-            secondaryContainer = Color(VividColors.light(context)),
-        )
-    } else {
-        darkColorScheme()
-    }
+    val colors = AppThemes.colorScheme(context)
 
     MaterialTheme(colorScheme = colors) {
         ModalBottomSheet(
