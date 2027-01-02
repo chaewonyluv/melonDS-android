@@ -22,11 +22,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.RecyclerView
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.theme.ConsoleSounds
 
 abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
 
@@ -39,6 +41,11 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
             return Palette(s.surfaceContainer.toArgb(), s.surfaceBright.toArgb(), s.onSurface.toArgb(), s.onSurfaceVariant.toArgb(), s.primary.toArgb())
         }
         return Palette(null, ContextCompat.getColor(context, R.color.colorSurface), null, null, null)
+    }
+
+    override fun onPreferenceTreeClick(preference: Preference): Boolean {
+        ConsoleSounds.click()
+        return super.onPreferenceTreeClick(preference)
     }
 
     override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView {
