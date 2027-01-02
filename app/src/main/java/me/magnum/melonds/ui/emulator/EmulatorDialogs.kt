@@ -79,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.ui.theme.AppThemes
 import me.magnum.melonds.ui.theme.ConsoleSounds
 import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
@@ -94,7 +95,7 @@ private fun ComponentActivity.materialDialog(cancelable: Boolean = true, compact
 
     val view = ComposeView(dialog.context).apply {
         setContent {
-            val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(LocalContext.current) else darkColorScheme()
+            val colors = AppThemes.colorScheme(LocalContext.current)
 
             MaterialTheme(colorScheme = colors) {
                 val appear = remember { Animatable(0f) }
