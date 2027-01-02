@@ -53,13 +53,21 @@ class MelonDSApplication : Application(), Configuration.Provider {
         ConsoleSounds.init(this)
         val handler = Handler(Looper.getMainLooper())
         val pause = Runnable { ConsoleSounds.pauseMusic() }
+        var playing = false
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 handler.removeCallbacks(pause)
                 // Las teclas de volumen ajustan el volumen multimedia
                 activity.volumeControlStream = AudioManager.STREAM_MUSIC
-                if (activity is EmulatorActivity) ConsoleSounds.pauseMusic() else ConsoleSounds.startMusic()
+                if (activity is EmulatorActivity) {
+                    playing = true
+                    ConsoleSounds.pauseMusic()
+                } else {
+                    // Al salir de un juego la melodia vuelve de inmediato, salvo que otra app estuviera sonando
+                    ConsoleSounds.startMusic(requested = playing && !ConsoleSounds.blockedByOtherApp)
+                    playing = false
+                }
             }
 
             override fun onActivityPaused(activity: Activity) {
