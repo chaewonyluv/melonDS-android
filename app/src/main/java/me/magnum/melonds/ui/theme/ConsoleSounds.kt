@@ -44,6 +44,19 @@ object ConsoleSounds {
     private var musicLoading = false
     // La melodia espera a que termine la animacion de inicio
     private var musicHeld = true
+    private var pendingRequest = false
+    private var fadeLevel = 1f
+    private val fadeStep = object : Runnable {
+        override fun run() {
+            fadeLevel = (fadeLevel + 1f / 60f).coerceAtMost(1f)
+            runCatching { musicTrack?.setVolume(musicVolume * fadeLevel * fadeLevel) }
+            if (fadeLevel < 1f) handler.postDelayed(this, 30)
+        }
+    }
+
+    /** Otra app esta usando el audio, asi que la melodia esta esperando. */
+    var blockedByOtherApp = false
+        private set
     private val handler = Handler(Looper.getMainLooper())
     private val retryMusic = Runnable { if (musicWanted) startMusic() }
 
@@ -55,6 +68,8 @@ object ConsoleSounds {
         musicEnabled = prefs.getBoolean("musica", true)
         soundsVolume = prefs.getFloat("volumen_sonidos", 0.8f)
         musicVolume = prefs.getFloat("volumen_musica", 0.6f)
+        // La melodia se prepara desde el inicio para que no tarde al sonar
+        prepareMusic()
     }
 
     fun changeSounds(enabled: Boolean) {
@@ -76,6 +91,8 @@ object ConsoleSounds {
 
     fun changeMusicVolume(volume: Float) {
         musicVolume = volume
+        handler.removeCallbacks(fadeStep)
+        fadeLevel = 1f
         preferences?.edit()?.putFloat("volumen_musica", volume)?.apply()
         runCatching { musicTrack?.setVolume(volume) }
     }
@@ -114,38 +131,46 @@ object ConsoleSounds {
     fun startMusic(requested: Boolean = false) {
         musicWanted = true
         handler.removeCallbacks(retryMusic)
-        if (!musicEnabled) return
-        val ready = musicTrack
-        if (ready != null) {
-            if (musicHeld) return
-            if (requested || ready.playState == AudioTrack.PLAYSTATE_PLAYING || audioManager?.isMusicActive != true) {
-                runCatching {
-                    ready.setVolume(musicVolume)
-                    ready.play()
-                }
-            } else {
-                handler.postDelayed(retryMusic, 2000)
-            }
+        if (!musicEnabled || musicHeld) return
+        val track = musicTrack
+        if (track == null) {
+            pendingRequest = pendingRequest || requested
+            prepareMusic()
             return
         }
-        if (musicLoading) return
-        // Si suena otra app no se encima; se vuelve a intentar en un momento
-        if (!requested && audioManager?.isMusicActive == true) {
-            handler.postDelayed(retryMusic, 2000)
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) return
+        // Si suena otra app no se encima; se vuelve a intentar enseguida
+        blockedByOtherApp = !requested && audioManager?.isMusicActive == true
+        if (blockedByOtherApp) {
+            handler.postDelayed(retryMusic, 200)
             return
         }
+        fadeIn(track)
+    }
+
+    /** La melodia entra poco a poco, como difuminada. */
+    private fun fadeIn(track: AudioTrack) {
+        handler.removeCallbacks(fadeStep)
+        fadeLevel = 0f
+        runCatching {
+            track.setVolume(0f)
+            track.play()
+            handler.post(fadeStep)
+        }
+    }
+
+    private fun prepareMusic() {
+        if (musicTrack != null || musicLoading) return
         musicLoading = true
         thread {
             val samples = musicSamples()
             handler.post {
                 musicLoading = false
                 val track = createTrack(samples) ?: return@post
-                runCatching {
-                    track.setLoopPoints(0, samples.size, -1)
-                    track.setVolume(musicVolume)
-                    musicTrack = track
-                    if (musicWanted && musicEnabled && !musicHeld) track.play()
-                }
+                runCatching { track.setLoopPoints(0, samples.size, -1) }
+                musicTrack = track
+                if (musicWanted) startMusic(pendingRequest)
+                pendingRequest = false
             }
         }
     }
@@ -153,6 +178,7 @@ object ConsoleSounds {
     fun pauseMusic() {
         musicWanted = false
         handler.removeCallbacks(retryMusic)
+        handler.removeCallbacks(fadeStep)
         runCatching { musicTrack?.pause() }
     }
 
